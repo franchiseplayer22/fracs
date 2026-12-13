@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, Animated } from 'react-native'
 import Svg, { Path, Line } from 'react-native-svg'
 import type { OHLCCandle } from '../lib/coingecko'
 
-export const ROUND_MS = 60_000
+export const ROUND_MS = 18_000
 
 const DEFAULT_ABOVE = '#F7931A'  // fallback if no brandColor
 const RED           = '#EF4444'  // below target

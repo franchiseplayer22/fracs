@@ -10,7 +10,6 @@ import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useGameStore } from '../../stores/useGameStore'
 import { markGameFinished } from '../../lib/matchmaking'
 import {
-  IS_MAINNET,
   classifySolanaError,
   formatSol,
   getSolscanTxUrl,
@@ -88,6 +87,7 @@ export default function ResultScreen() {
         opponentScore,
         stakeLamports: potLamports,
         opponentMode,
+        entryTxSignature,
       })
       setSettlementTxSignature(tx.signature)
       queryClient.invalidateQueries({ queryKey: ['sol-balance'] })
@@ -101,6 +101,7 @@ export default function ResultScreen() {
     account?.address,
     client,
     connect,
+    entryTxSignature,
     getTransactionSigner,
     matchId,
     myScore,
@@ -122,224 +123,308 @@ export default function ResultScreen() {
     }
   }
 
-  function handlePlayAgain() {
+  function handleDone() {
     resetGame()
     queryClient.invalidateQueries({ queryKey: ['sol-balance'] })
     router.replace('/')
   }
 
+  function handlePlayAgain() {
+    const stake = potLamports
+    resetGame()
+    queryClient.invalidateQueries({ queryKey: ['sol-balance'] })
+    if (account?.address) {
+      router.replace({ pathname: '/queue', params: { pot: String(stake), wallet: account.address } })
+    } else {
+      router.replace('/')
+    }
+  }
+
+  const playerLabel = account
+    ? (account.label || shortenAddress(account.address))
+    : 'You'
+  const oppLabel = opponentMode === 'bot' ? 'House bot' : 'Opponent'
+  const verifiableSig = settlementTxSignature ?? entryTxSignature
+
+  const headline = isTie ? 'Tie' : iWon ? 'You won' : 'You lost'
+  const subtitle = isTie
+    ? `Your ${formatSol(potLamports)} stake is back in your wallet`
+    : iWon
+      ? `You won ${formatSol(prizeLamports)} on Solana`
+      : `You lost your ${formatSol(potLamports)} stake`
+
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <View style={styles.resultHeader}>
-          <View style={styles.resultIconCircle}>
-            <Ico
-              name={isTie ? 'handshake' : iWon ? 'trophy' : 'skull'}
-              size={48}
-              color={isTie ? '#FFB800' : iWon ? '#00FF88' : '#FF4444'}
-            />
+    <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
+      <View style={s.page}>
+
+        {/* Top-left close button */}
+        <Pressable style={s.closeBtn} onPress={handleDone} hitSlop={8}>
+          <Ico name="x" size={18} color="#bbb" />
+        </Pressable>
+
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={s.scroll}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Result Title + Subtitle */}
+          <View style={s.headerBlock}>
+            <Text style={s.title}>{headline}</Text>
+            <Text style={s.subtitle}>{subtitle}</Text>
           </View>
-          <Text style={styles.resultTitle}>
-            {isTie ? 'Tie Game' : iWon ? 'You Win!' : 'You Lose'}
-          </Text>
-          <Text style={[styles.prizeText, isTie ? styles.prizeTie : iWon ? styles.prizeWon : styles.prizeLost]}>
-            {isTie
-              ? `Stake ${formatSol(potLamports)}`
-              : iWon
-                ? `+${formatSol(prizeLamports)}`
-                : `-${formatSol(potLamports)}`}
-          </Text>
-          <Text style={styles.modeMeta}>
-            Match #{matchId} · {opponentMode === 'bot' ? 'Solo Wager' : 'Live P2P'} · Solana {IS_MAINNET ? 'Mainnet' : 'Devnet'}
-          </Text>
-        </View>
 
-        <View style={styles.scoreCard}>
-          <View style={styles.scoreCol}>
-            <Text style={[styles.scoreNum, iWon && styles.scoreNumWin]}>{myScore}</Text>
-            <Text style={styles.scoreWho}>You</Text>
+          {/* Flat minimal score row */}
+          <View style={s.scoreRow}>
+            <View style={s.scoreCol}>
+              <Text style={s.scoreNum}>{myScore}</Text>
+              <Text style={s.scoreLabel} numberOfLines={1}>{playerLabel}</Text>
+            </View>
+            <Text style={s.scoreDash}>-</Text>
+            <View style={s.scoreCol}>
+              <Text style={s.scoreNum}>{opponentScore}</Text>
+              <Text style={s.scoreLabel} numberOfLines={1}>{oppLabel}</Text>
+            </View>
           </View>
-          <Text style={styles.scoreDash}>—</Text>
-          <View style={styles.scoreCol}>
-            <Text style={[styles.scoreNum, !iWon && !isTie && styles.scoreNumWin]}>{opponentScore}</Text>
-            <Text style={styles.scoreWho}>{opponentMode === 'bot' ? 'Solo Bot' : 'Opponent'}</Text>
+
+          {/* Round table card */}
+          <View style={s.tableCard}>
+            <View style={s.tableHead}>
+              <Text style={[s.headTxt, { flex: 1 }]}>Round</Text>
+              <Text style={[s.headTxt, s.arrowCol]}>You</Text>
+              <Text style={[s.headTxt, s.arrowCol]}>
+                {opponentMode === 'bot' ? 'Bot' : 'Them'}
+              </Text>
+            </View>
+
+            {results.map((r, i) => {
+              const myCorrect = r.myGuess !== null && r.correct
+              const oppCorrect = r.opponentGuess !== null && r.opponentGuess === r.clip.answer
+              const myArrow = r.myGuess === 'up' ? '↑' : r.myGuess === 'down' ? '↓' : '–'
+              const oppArrow = r.opponentGuess === 'up' ? '↑' : r.opponentGuess === 'down' ? '↓' : '–'
+              const outcomeText = r.clip.answer === 'up' ? 'Went up' : 'Went down'
+
+              return (
+                <Pressable
+                  key={i}
+                  style={s.roundRowWrap}
+                  onPress={() => setExpanded(expanded === i ? null : i)}
+                >
+                  <View style={s.roundRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.roundCoin}>{r.clip.coinSymbol}</Text>
+                      <Text style={s.roundOutcome}>
+                        {outcomeText}
+                        {r.clip.fractalSimilarity ? ` · ${r.clip.fractalSimilarity}% frac` : ''}
+                      </Text>
+                    </View>
+                    <Text style={[s.arrowTxt, s.arrowCol, myCorrect && s.arrowCorrect]}>
+                      {myArrow}
+                    </Text>
+                    <Text style={[s.arrowTxt, s.arrowCol, oppCorrect && s.arrowCorrect]}>
+                      {oppArrow}
+                    </Text>
+                  </View>
+
+                  {expanded === i && (
+                    <View style={s.chartReveal}>
+                      <ChartClip
+                        candles={r.clip.candles}
+                        targetPrice={r.clip.targetPrice}
+                        coinSymbol={r.clip.coinSymbol}
+                        timeframe={r.clip.timeframe}
+                        brandColor={r.clip.brandColor}
+                        width={290}
+                        height={148}
+                        instant
+                      />
+                    </View>
+                  )}
+                </Pressable>
+              )
+            })}
           </View>
-        </View>
 
-        {/* ── On-Chain Settlement & Solscan Verification ──────────────────── */}
-        <View style={styles.txCard}>
-          <Text style={styles.txCardTitle}>On-Chain Verification</Text>
-
-          {entryTxSignature ? (
-            <Pressable style={styles.txRow} onPress={() => openSolscan(entryTxSignature)}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.txLabel}>Entry Stake ({formatSol(potLamports)})</Text>
-                <Text style={styles.txHash}>{shortenAddress(entryTxSignature, 8)}</Text>
-              </View>
-              <View style={styles.solscanPill}>
-                <Text style={styles.solscanPillTxt}>Solscan ↗</Text>
-              </View>
-            </Pressable>
-          ) : (
-            <Text style={styles.txEmpty}>No entry transaction recorded</Text>
-          )}
-
-          <View style={styles.txDivider} />
-
-          {settlementTxSignature ? (
-            <Pressable style={styles.txRow} onPress={() => openSolscan(settlementTxSignature)}>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.txLabel, { color: '#00FF88' }]}>Settlement Confirmed ✓</Text>
-                <Text style={styles.txHash}>{shortenAddress(settlementTxSignature, 8)}</Text>
-              </View>
-              <View style={[styles.solscanPill, styles.solscanPillConfirmed]}>
-                <Text style={[styles.solscanPillTxt, { color: '#000' }]}>Solscan ↗</Text>
-              </View>
-            </Pressable>
-          ) : (
-            <View style={{ gap: 10 }}>
-              {settleError && (
-                <Text style={styles.settleErr}>{settleError}</Text>
+          {/* Solana settlement status line */}
+          <View style={s.statusRow}>
+            <View style={s.statusLeft}>
+              {settling ? (
+                <ActivityIndicator size="small" color="#4ade80" />
+              ) : (
+                <Ico
+                  name="checkCircle"
+                  size={16}
+                  color={settlementTxSignature ? '#4ade80' : '#8a8a8a'}
+                />
               )}
+              <Text style={s.statusTxt}>
+                {settling
+                  ? 'Settling on Solana…'
+                  : settlementTxSignature
+                    ? 'Settled on Solana'
+                    : entryTxSignature
+                      ? 'Entry confirmed on Solana'
+                      : 'Ready to settle on Solana'}
+              </Text>
+            </View>
+
+            {verifiableSig ? (
+              <Pressable style={s.solscanBtn} onPress={() => openSolscan(verifiableSig)} hitSlop={8}>
+                <Text style={s.solscanTxt}>Solscan</Text>
+                <Ico name="externalLink" size={13} color="#fff" />
+              </Pressable>
+            ) : null}
+          </View>
+
+          <Text style={s.cgCredit}>Charts & market data by CoinGecko</Text>
+
+          {settleError && (
+            <Text style={s.errHint}>{settleError}</Text>
+          )}
+        </ScrollView>
+
+        {/* Bottom CTA stack */}
+        <View style={s.footer}>
+          {!settlementTxSignature ? (
+            <>
               <Pressable
-                style={[styles.settleBtn, settling && { opacity: 0.7 }]}
+                style={[s.primaryBtn, settling && { opacity: 0.7 }]}
                 onPress={handleSettleOnChain}
                 disabled={settling}
               >
                 {settling ? (
-                  <ActivityIndicator size="small" color="#000" />
+                  <>
+                    <ActivityIndicator size="small" color="#000" />
+                    <Text style={s.primaryBtnTxt}>Confirming in wallet…</Text>
+                  </>
                 ) : (
-                  <Text style={styles.settleBtnTxt}>
-                    {iWon ? 'Claim & Settle On-Chain' : 'Record Settlement On-Chain'}
+                  <Text style={s.primaryBtnTxt}>
+                    {iWon
+                      ? `Claim ${formatSol(prizeLamports)}`
+                      : isTie
+                        ? `Claim ${formatSol(potLamports)} refund`
+                        : 'Settle on Solana'}
                   </Text>
                 )}
               </Pressable>
-            </View>
+              <Pressable style={s.secondaryBtn} onPress={handlePlayAgain} disabled={settling}>
+                <Text style={s.secondaryBtnTxt}>Play again</Text>
+              </Pressable>
+            </>
+          ) : (
+            <>
+              <Pressable style={s.primaryBtn} onPress={handlePlayAgain}>
+                <Text style={s.primaryBtnTxt}>Play again</Text>
+              </Pressable>
+              <Pressable style={s.secondaryBtn} onPress={handleDone}>
+                <Text style={s.secondaryBtnTxt}>Done</Text>
+              </Pressable>
+            </>
           )}
         </View>
 
-        <Text style={styles.recapTitle}>Round Recap · CoinGecko OHLC</Text>
-        {results.map((r, i) => (
-          <Pressable
-            key={i}
-            style={[styles.roundCard, r.correct ? styles.roundCorrect : styles.roundWrong]}
-            onPress={() => setExpanded(expanded === i ? null : i)}
-          >
-            <View style={styles.roundHeader}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.roundNum}>
-                  R{r.round + 1} · {r.clip.coinSymbol}
-                </Text>
-                {r.clip.fractalSimilarity ? (
-                  <Text style={styles.roundSource}>Fractal {r.clip.fractalSimilarity}%</Text>
-                ) : null}
-              </View>
-              <View style={styles.roundGuesses}>
-                <Text style={styles.roundGuessLabel}>You: {r.myGuess?.toUpperCase() ?? '—'}</Text>
-                {r.opponentGuess && (
-                  <Text style={styles.roundGuessLabel}>
-                    {opponentMode === 'bot' ? 'Bot' : 'Them'}: {r.opponentGuess.toUpperCase()}
-                  </Text>
-                )}
-              </View>
-              <Ico name={r.correct ? 'check' : 'xMark'} size={22} color={r.correct ? '#00FF88' : '#FF4444'} />
-            </View>
-
-            {expanded === i && (
-              <View style={styles.chartReveal}>
-                <ChartClip
-                  candles={r.clip.candles}
-                  targetPrice={r.clip.targetPrice}
-                  coinSymbol={r.clip.coinSymbol}
-                  timeframe={r.clip.timeframe}
-                  brandColor={r.clip.brandColor}
-                  width={300}
-                  height={160}
-                  instant
-                />
-              </View>
-            )}
-          </Pressable>
-        ))}
-
-        <Pressable style={styles.playAgainBtn} onPress={handlePlayAgain}>
-          <Text style={styles.playAgainText}>Play Again</Text>
-        </Pressable>
-      </ScrollView>
+      </View>
     </SafeAreaView>
   )
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#0A0A0A' },
-  scroll: { padding: 20, gap: 14, paddingBottom: 48 },
-  resultHeader: { alignItems: 'center', paddingVertical: 16, gap: 6 },
-  resultIconCircle: {
-    width: 88, height: 88, borderRadius: 44,
-    backgroundColor: '#ffffff0A', alignItems: 'center', justifyContent: 'center', marginBottom: 4,
-  },
-  resultTitle: { fontSize: 34, fontWeight: '900', color: '#fff' },
-  prizeText: { fontSize: 26, fontWeight: '900' },
-  prizeWon: { color: '#00FF88' },
-  prizeLost: { color: '#FF4444' },
-  prizeTie: { color: '#FFB800' },
-  modeMeta: { fontSize: 12, color: '#ffffff50', marginTop: 2 },
+const s = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: '#000' },
+  page: { flex: 1, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 18 },
 
-  scoreCard: {
-    flexDirection: 'row', backgroundColor: '#ffffff08', borderRadius: 16, padding: 18,
-    alignItems: 'center', justifyContent: 'center', gap: 20,
-    borderWidth: 1, borderColor: '#ffffff10',
-  },
-  scoreCol: { alignItems: 'center', flex: 1 },
-  scoreNum: { fontSize: 44, fontWeight: '900', color: '#ffffff60' },
-  scoreNumWin: { color: '#00FF88' },
-  scoreWho: { color: '#ffffff50', fontSize: 12, fontWeight: '700', letterSpacing: 1 },
-  scoreDash: { color: '#ffffff30', fontSize: 24 },
-
-  txCard: {
-    backgroundColor: '#111', borderRadius: 16, padding: 16, gap: 12,
-    borderWidth: 1, borderColor: '#222',
-  },
-  txCardTitle: {
-    color: '#ffffff70', fontSize: 11, fontWeight: '700',
-    letterSpacing: 1, textTransform: 'uppercase',
-  },
-  txRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  txLabel: { color: '#fff', fontSize: 13, fontWeight: '700' },
-  txHash: { color: '#8a8a8a', fontSize: 12, fontFamily: 'monospace', marginTop: 2 },
-  txEmpty: { color: '#666', fontSize: 12 },
-  txDivider: { height: 1, backgroundColor: '#1f1f1f' },
-  solscanPill: {
-    backgroundColor: '#1f1f24', borderRadius: 999,
-    paddingHorizontal: 12, paddingVertical: 6,
-    borderWidth: 1, borderColor: '#333',
-  },
-  solscanPillConfirmed: { backgroundColor: '#00FF88', borderColor: '#00FF88' },
-  solscanPillTxt: { color: '#fff', fontSize: 12, fontWeight: '700' },
-  settleErr: { color: '#ff8a80', fontSize: 12, lineHeight: 17 },
-  settleBtn: {
-    backgroundColor: '#fff', borderRadius: 24, height: 46,
+  closeBtn: {
+    width: 38, height: 38, borderRadius: 19,
+    backgroundColor: '#1c1c1c',
     alignItems: 'center', justifyContent: 'center',
   },
-  settleBtnTxt: { color: '#000', fontSize: 15, fontWeight: '800' },
 
-  recapTitle: {
-    color: '#ffffff60', fontSize: 12, fontWeight: '700',
-    letterSpacing: 1, textTransform: 'uppercase', marginTop: 4,
-  },
-  roundCard: { borderRadius: 14, padding: 14, borderWidth: 1, gap: 8 },
-  roundCorrect: { backgroundColor: '#00FF8808', borderColor: '#00FF8830' },
-  roundWrong: { backgroundColor: '#FF444408', borderColor: '#FF444430' },
-  roundHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  roundNum: { color: '#fff', fontWeight: '700', fontSize: 14 },
-  roundSource: { color: '#00FF88', fontSize: 11, fontWeight: '600', marginTop: 1 },
-  roundGuesses: { flex: 1.5, gap: 2 },
-  roundGuessLabel: { color: '#ffffff80', fontSize: 11 },
-  chartReveal: { alignItems: 'center', marginTop: 8 },
+  scroll: { paddingTop: 10, paddingBottom: 20 },
 
-  playAgainBtn: {
-    backgroundColor: '#00FF88', borderRadius: 16,
-    paddingVertical: 16, alignItems: 'center', marginTop: 8,
+  headerBlock: { alignItems: 'center', paddingHorizontal: 12 },
+  title: { color: '#fff', fontSize: 28, fontWeight: '600', letterSpacing: -0.4 },
+  subtitle: { color: '#8a8a8a', fontSize: 14, marginTop: 6, textAlign: 'center' },
+
+  scoreRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 32,
+    marginVertical: 22,
   },
-  playAgainText: { color: '#000', fontWeight: '900', fontSize: 17 },
+  scoreCol: { alignItems: 'center', minWidth: 80 },
+  scoreNum: { color: '#fff', fontSize: 40, fontWeight: '500', lineHeight: 46 },
+  scoreLabel: { color: '#8a8a8a', fontSize: 13, marginTop: 4 },
+  scoreDash: { color: '#555', fontSize: 20, marginBottom: 18 },
+
+  tableCard: {
+    backgroundColor: '#141414',
+    borderWidth: 0.5,
+    borderColor: '#262626',
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 4,
+  },
+  tableHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingBottom: 10,
+  },
+  headTxt: { color: '#8a8a8a', fontSize: 12, fontWeight: '400' },
+  arrowCol: { width: 38, textAlign: 'center' },
+
+  roundRowWrap: {
+    borderTopWidth: 0.5,
+    borderTopColor: '#222',
+    paddingVertical: 11,
+  },
+  roundRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  roundCoin: { color: '#fff', fontSize: 14, fontWeight: '500' },
+  roundOutcome: { color: '#8a8a8a', fontSize: 12, marginTop: 2 },
+  arrowTxt: { color: '#6b6b6b', fontSize: 15, fontWeight: '500' },
+  arrowCorrect: { color: '#4ade80' },
+  chartReveal: { alignItems: 'center', marginTop: 12 },
+
+  statusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 4,
+    marginTop: 14,
+  },
+  statusLeft: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  statusTxt: { color: '#8a8a8a', fontSize: 13 },
+  solscanBtn: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  solscanTxt: { color: '#fff', fontSize: 13, fontWeight: '500' },
+  cgCredit: { color: '#5c5c5c', fontSize: 11, textAlign: 'center', marginTop: 14 },
+
+  errHint: {
+    fontSize: 13,
+    color: '#ff8a8a',
+    marginTop: 10,
+    paddingHorizontal: 4,
+    lineHeight: 18,
+  },
+
+  footer: { gap: 10, paddingTop: 10 },
+  primaryBtn: {
+    height: 52,
+    borderRadius: 999,
+    backgroundColor: '#f2f2f2',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  primaryBtnTxt: { color: '#000', fontSize: 16, fontWeight: '500' },
+  secondaryBtn: {
+    height: 52,
+    borderRadius: 999,
+    backgroundColor: '#1c1c1c',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryBtnTxt: { color: '#fff', fontSize: 16, fontWeight: '500' },
 })

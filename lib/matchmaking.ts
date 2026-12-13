@@ -16,10 +16,12 @@ export function randomCode() {
   return Math.random().toString(36).slice(2, 8).toUpperCase()
 }
 
+export const MATCH_ROUNDS = 3
+
 export async function ensureFiveClips(initial?: ChartClip[] | null): Promise<ChartClip[]> {
   const valid = (initial ?? []).filter((c) => c && Array.isArray(c.candles) && c.candles.length >= 2)
-  if (valid.length >= 5) return valid.slice(0, 5)
-  const needed = 5 - valid.length
+  if (valid.length >= MATCH_ROUNDS) return valid.slice(0, MATCH_ROUNDS)
+  const needed = MATCH_ROUNDS - valid.length
   const extra = await buildGameClips(needed)
   return [...valid, ...extra]
 }

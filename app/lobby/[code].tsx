@@ -43,9 +43,10 @@ export default function LobbyScreen() {
   const [signingBusy, setSigningBusy]   = useState(false)
   const [errorMsg, setErrorMsg]         = useState<string | null>(null)
 
-  const unsubRef    = useRef<(() => void) | null>(null)
-  const resolvedRef = useRef(false)
-  const mountedRef  = useRef(true)
+  const unsubRef       = useRef<(() => void) | null>(null)
+  const resolvedRef    = useRef(false)
+  const signingBusyRef = useRef(false)
+  const mountedRef     = useRef(true)
 
   useEffect(() => {
     mountedRef.current = true
@@ -53,7 +54,7 @@ export default function LobbyScreen() {
   }, [])
 
   const signAndEnter = useCallback(async (match: MatchResult) => {
-    if (signingBusy) return
+    if (signingBusyRef.current) return
     let playerAddr = account?.address
     if (!playerAddr) {
       try {
@@ -66,6 +67,7 @@ export default function LobbyScreen() {
       }
     }
 
+    signingBusyRef.current = true
     setSigningBusy(true)
     setErrorMsg(null)
     try {
@@ -90,9 +92,15 @@ export default function LobbyScreen() {
       if (!mountedRef.current) return
       setErrorMsg(classifySolanaError(err).message)
     } finally {
+      signingBusyRef.current = false
       if (mountedRef.current) setSigningBusy(false)
     }
-  }, [account?.address, client, connect, getTransactionSigner, signingBusy, stakeLamports, startGame])
+  }, [account?.address, client, connect, getTransactionSigner, stakeLamports, startGame])
+
+  const signAndEnterRef = useRef(signAndEnter)
+  useEffect(() => {
+    signAndEnterRef.current = signAndEnter
+  }, [signAndEnter])
 
   // Subscribe to P2P opponent joining + 5-second solo fallback for host
   useEffect(() => {
@@ -112,7 +120,7 @@ export default function LobbyScreen() {
           clips: parseGameClips(game.clips),
         }
         setMatchReady(match)
-        signAndEnter(match)
+        signAndEnterRef.current(match)
       }
     })
     unsubRef.current = unsub
@@ -139,7 +147,7 @@ export default function LobbyScreen() {
         setWaiting(false)
         unsub()
         setMatchReady(solo)
-        signAndEnter(solo)
+        signAndEnterRef.current(solo)
       } catch {
         if (mountedRef.current) setErrorMsg('Could not start solo fallback. Tap Retry.')
       }
@@ -150,7 +158,7 @@ export default function LobbyScreen() {
       clearTimeout(fallback)
       unsub()
     }
-  }, [account?.address, code, p1, signAndEnter, stakeLamports])
+  }, [account?.address, code, p1, stakeLamports])
 
   async function handleShare() {
     await Share.share({ message: `Join my fracs match (${formatSol(stakeLamports)})! fracs://lobby/${code}` }).catch(() => {})

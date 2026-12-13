@@ -599,16 +599,57 @@ export default function ScanScreen() {
   if (!permission) return <View style={s.safe} />
 
   if (!permission.granted) {
+    let py = 26
+    const permBars = [2, 1, -1, 2, 1, -1, 2, 1, 2, -1, 2, 1, -1, 2, 1, 2, -1, 1].map((d, i) => {
+      const o = py
+      const c = py + d * 1.4
+      py = c
+      return { x: i * 11 + 8, t: Math.min(o, c), b: Math.max(o, c), col: d > 0 ? '#4c7dff' : '#e8e8e8' }
+    })
+
     return (
-      <SafeAreaView style={s.safe}>
-        <View style={s.center}>
-          <Text style={s.permText}>Camera access needed to scan charts</Text>
-          <Pressable style={s.whiteBtn} onPress={requestPermission}>
-            <Text style={s.whiteBtnTxt}>Allow Camera</Text>
+      <SafeAreaView style={s.safe} edges={['top', 'bottom']}>
+        <View style={s.permPage}>
+          <Pressable style={s.permCloseBtn} onPress={() => router.back()} hitSlop={8}>
+            <Ico name="x" size={18} color="#bbb" />
           </Pressable>
-          <Pressable style={s.ghostBtn} onPress={handleUpload}>
-            <Text style={s.ghostBtnTxt}>Upload Screenshot Instead</Text>
-          </Pressable>
+
+          <View style={s.permFrameWrap}>
+            <View style={s.permFrame}>
+              <View style={[s.permCorner, s.permTl]} />
+              <View style={[s.permCorner, s.permTr]} />
+              <View style={[s.permCorner, s.permBl]} />
+              <View style={[s.permCorner, s.permBr]} />
+              <Svg viewBox="0 0 210 72" width={200} height={72}>
+                {permBars.map((bar, i) => (
+                  <React.Fragment key={i}>
+                    <Line x1={bar.x} x2={bar.x} y1={bar.t - 3} y2={bar.b + 3} stroke={bar.col} strokeWidth={1} />
+                    <Rect x={bar.x - 3} y={bar.t} width={6} height={Math.max(bar.b - bar.t, 1.5)} rx={1} fill={bar.col} />
+                  </React.Fragment>
+                ))}
+              </Svg>
+            </View>
+          </View>
+
+          <View style={s.permCopy}>
+            <Text style={s.permTitle}>Scan a chart</Text>
+            <Text style={s.permSub}>
+              Point your camera at a price chart on any screen. The camera's only on while this screen is open.
+            </Text>
+          </View>
+
+          <View style={{ flex: 1 }} />
+
+          <View style={s.permFooter}>
+            <Pressable style={s.permPrimaryBtn} onPress={requestPermission}>
+              <Ico name="camera" size={18} color="#000" />
+              <Text style={s.permPrimaryTxt}>Allow camera</Text>
+            </Pressable>
+            <Pressable style={s.permSecondaryBtn} onPress={handleUpload}>
+              <Ico name="photo" size={18} color="#fff" />
+              <Text style={s.permSecondaryTxt}>Upload a screenshot</Text>
+            </Pressable>
+          </View>
         </View>
       </SafeAreaView>
     )
@@ -817,6 +858,7 @@ export default function ScanScreen() {
         {coinHint || matches[activeIdx]?.coinSymbol || ''} scan
       </Text>
       <Text style={s.scanTitle}>{matches.length} fractal matches</Text>
+      <Text style={s.scanAttrib}>Historical OHLC powered by CoinGecko</Text>
 
       {/* ── Stacked card deck ─────────────────────────────────────── */}
       <View style={s.deckOuter} {...panResponder.panHandlers}>
@@ -1057,6 +1099,7 @@ const s = StyleSheet.create({
   logo: { fontSize: 24, fontWeight: '700', fontStyle: 'italic', letterSpacing: -1, color: '#fff' },
   scanSub: { textAlign: 'center', fontSize: 13, color: 'rgba(255,255,255,0.4)', marginTop: 10 },
   scanTitle: { textAlign: 'center', fontSize: 22, fontWeight: '600', color: '#fff', marginTop: 2 },
+  scanAttrib: { textAlign: 'center', fontSize: 11, color: '#636366', marginTop: 4 },
 
   // Stacked card deck — explicit width so Android doesn't clip absolutely-positioned cards
   deckOuter: {
@@ -1208,18 +1251,39 @@ const s = StyleSheet.create({
   },
   confirmCtaTxt: { color: '#000', fontSize: 17, fontWeight: '500' },
 
-  // Legacy (camera permission screen)
-  ghostBtn: {
-    flex: 1, height: 50, borderRadius: 999,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)',
+  // Camera permission screen (1:1 redesign)
+  permPage: { flex: 1, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 18 },
+  permCloseBtn: {
+    width: 38, height: 38, borderRadius: 19,
+    backgroundColor: '#1c1c1c', alignItems: 'center', justifyContent: 'center',
+  },
+  permFrameWrap: { alignItems: 'center', marginTop: 40, marginBottom: 32 },
+  permFrame: {
+    width: 248, height: 204, position: 'relative',
     alignItems: 'center', justifyContent: 'center',
   },
-  ghostBtnTxt: { color: 'rgba(255,255,255,0.7)', fontWeight: '600', fontSize: 15 },
-  whiteBtn: {
-    flex: 1, height: 50, borderRadius: 999,
-    backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center',
+  permCorner: {
+    position: 'absolute', width: 24, height: 24,
+    borderColor: '#e5e5e5', borderWidth: 2,
   },
-  whiteBtnTxt: { color: '#000', fontWeight: '700', fontSize: 15 },
+  permTl: { top: 0, left: 0, borderRightWidth: 0, borderBottomWidth: 0, borderTopLeftRadius: 12 },
+  permTr: { top: 0, right: 0, borderLeftWidth: 0, borderBottomWidth: 0, borderTopRightRadius: 12 },
+  permBl: { bottom: 0, left: 0, borderRightWidth: 0, borderTopWidth: 0, borderBottomLeftRadius: 12 },
+  permBr: { bottom: 0, right: 0, borderLeftWidth: 0, borderTopWidth: 0, borderBottomRightRadius: 12 },
+  permCopy: { alignItems: 'center', paddingHorizontal: 14, gap: 8 },
+  permTitle: { color: '#fff', fontSize: 22, fontWeight: '600', textAlign: 'center' },
+  permSub: { color: '#8a8a8a', fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  permFooter: { gap: 12 },
+  permPrimaryBtn: {
+    height: 52, borderRadius: 999, backgroundColor: '#f2f2f2',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+  },
+  permPrimaryTxt: { color: '#000', fontSize: 16, fontWeight: '500' },
+  permSecondaryBtn: {
+    height: 52, borderRadius: 999, backgroundColor: '#1c1c1c',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+  },
+  permSecondaryTxt: { color: '#fff', fontSize: 16, fontWeight: '500' },
 })
 
 // ── Match fullscreen modal styles ──────────────────────────────────────────

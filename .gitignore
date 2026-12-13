@@ -35,6 +35,9 @@ yarn-error.*
 .env.rtf
 .env*.local
 *.keystore
+.vercel
+backend/.vercel
+backend/node_modules
 
 # typescript
 *.tsbuildinfo

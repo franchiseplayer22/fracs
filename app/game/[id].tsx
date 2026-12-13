@@ -65,7 +65,7 @@ export default function GameScreen() {
   const chartW = screenW - 32
   const [chartHeight, setChartHeight] = useState(() => Math.floor(screenH * 0.44))
 
-  const totalRounds = clips.length || 5
+  const totalRounds = clips.length || 3
   const clip        = clips[currentRound]
   const myResult    = results.find((r) => r.round === currentRound)
   const isCorrect   = myResult?.correct
@@ -380,10 +380,10 @@ export default function GameScreen() {
           />
         )}
 
-        {/* Real SOL Pot */}
+        {/* Real SOL Pot + CoinGecko Attribution */}
         <View style={s.potRow}>
           <Text style={s.potTxt}>
-            Pot {formatSol(potLamports * 2)} · winner takes all
+            Pot {formatSol(potLamports * 2)} · Data by CoinGecko
           </Text>
         </View>
 

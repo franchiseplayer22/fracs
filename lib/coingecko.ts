@@ -1,11 +1,11 @@
-const CG_KEY = process.env.EXPO_PUBLIC_COINGECKO_KEY ?? ''
-const PRO_BASE = 'https://pro-api.coingecko.com/api/v3'
+const API_BASE = (process.env.EXPO_PUBLIC_API_BASE_URL ?? 'https://fracs-api.vercel.app').replace(/\/$/, '')
 const PUBLIC_BASE = 'https://api.coingecko.com/api/v3'
 
 export const COINGECKO_ENDPOINTS = [
   'GET /api/v3/coins/markets',
   'GET /api/v3/search',
   'GET /api/v3/coins/{id}/ohlc',
+  'GET /api/v3/onchain/networks/solana/trending_pools',
 ] as const
 
 const OHLC_CACHE_TTL_MS = 5 * 60_000
@@ -16,42 +16,35 @@ function sleep(ms: number) {
 }
 
 /**
- * Fetch from CoinGecko with automatic 429/5xx backoff and graceful
- * Pro -> Demo/Public fallback if rate-limited during judging.
+ * All CoinGecko calls route through the Fracs backend proxy so zero API keys
+ * ever ship inside the APK. Falls back to keyless public CoinGecko if offline/transient.
  */
 async function cgFetch(path: string, retries = 2): Promise<Response> {
-  const targets: Array<{ url: string; headers: Record<string, string> }> = CG_KEY
-    ? [
-        { url: `${PRO_BASE}${path}`, headers: { 'x-cg-pro-api-key': CG_KEY } },
-        { url: `${PUBLIC_BASE}${path}`, headers: { 'x-cg-demo-api-key': CG_KEY } },
-      ]
-    : [{ url: `${PUBLIC_BASE}${path}`, headers: {} }]
+  const targets = [
+    `${API_BASE}/api/coingecko?path=${encodeURIComponent(path)}`,
+    ...(path.startsWith('/onchain/') ? [] : [`${PUBLIC_BASE}${path}`]),
+  ]
 
   let lastRes: Response | null = null
   let lastErr: unknown = null
 
-  for (const target of targets) {
+  for (const url of targets) {
     for (let attempt = 0; attempt <= retries; attempt++) {
       try {
-        const res = await fetch(target.url, { headers: target.headers })
+        const res = await fetch(url)
         lastRes = res
         if (res.ok) return res
 
         const retryable = res.status === 429 || (res.status >= 500 && res.status < 600)
         if (retryable && attempt < retries) {
-          const retryAfter = Number(res.headers.get('retry-after'))
-          const waitMs = Number.isFinite(retryAfter) && retryAfter > 0
-            ? Math.min(retryAfter * 1000, 4000)
-            : 500 * Math.pow(2, attempt)
-          await sleep(waitMs)
+          await sleep(400 * Math.pow(2, attempt))
           continue
         }
-        // Try fallback base URL on auth/plan/rate-limit failure
         break
       } catch (err) {
         lastErr = err
         if (attempt < retries) {
-          await sleep(500 * Math.pow(2, attempt))
+          await sleep(400 * Math.pow(2, attempt))
           continue
         }
       }
@@ -90,6 +83,13 @@ export interface MarketCoin {
   id: string
   symbol: string
   iconUrl: string
+}
+
+export interface SolanaTrendingPool {
+  id: string
+  name: string
+  priceUsd: string
+  change24h: number
 }
 
 export interface OHLCCandle {
@@ -138,6 +138,34 @@ export async function fetchTopCoins(limit = 50): Promise<MarketCoin[]> {
     return _topCoinsCache
   } catch {
     return COINS.map((c) => ({ id: c.id, symbol: c.symbol, iconUrl: '' }))
+  }
+}
+
+/**
+ * Fetch trending long-tail Solana DEX pools via CoinGecko Onchain API (proxied).
+ */
+export async function fetchSolanaTrendingPools(limit = 6): Promise<SolanaTrendingPool[]> {
+  try {
+    const res = await cgFetch('/onchain/networks/solana/trending_pools')
+    if (!res.ok) return []
+    const json = await res.json() as {
+      data?: Array<{
+        id: string
+        attributes?: {
+          name?: string
+          base_token_price_usd?: string
+          price_change_percentage?: { h24?: string }
+        }
+      }>
+    }
+    return (json.data ?? []).slice(0, limit).map((item) => ({
+      id: item.id,
+      name: (item.attributes?.name ?? 'SOL').split('/')[0].trim(),
+      priceUsd: item.attributes?.base_token_price_usd ?? '0',
+      change24h: Number(item.attributes?.price_change_percentage?.h24 ?? 0),
+    }))
+  } catch {
+    return []
   }
 }
 
@@ -191,7 +219,7 @@ export async function searchCoin(query: string): Promise<{ id: string; symbol: s
   } catch { return null }
 }
 
-/** Fetch OHLC candles for a coin. days=365 → daily candles (Pro key required) */
+/** Fetch OHLC candles for a coin via the Fracs CoinGecko proxy. */
 export async function fetchOHLC(coinId: string, days: 1 | 7 | 30 | 90 | 365): Promise<OHLCCandle[]> {
   const cacheKey = `${coinId}:${days}`
   const cached = _ohlcCache.get(cacheKey)
@@ -201,7 +229,6 @@ export async function fetchOHLC(coinId: string, days: 1 | 7 | 30 | 90 | 365): Pr
 
   const res = await cgFetch(`/coins/${coinId}/ohlc?vs_currency=usd&days=${days}`)
   if (!res.ok) {
-    // Serve slightly stale cached candles if rate-limited during a live match
     if (cached) return cached.data
     throw new Error(`CG OHLC ${res.status}`)
   }
@@ -211,10 +238,9 @@ export async function fetchOHLC(coinId: string, days: 1 | 7 | 30 | 90 | 365): Pr
   return data
 }
 
-const CLIP_SIZE        = 30   // 30 OHLC candles → 120 micro-points → 60s smooth animation
-const VOLATILITY_TRIES = 24  // sample more windows to find a genuinely spicy one
-// range * reversal_bonus must exceed this or we throw and retry with another coin
-const MIN_VOL_SCORE = 0.015
+const CLIP_SIZE        = 30   // 30 OHLC candles → 120 micro-points
+const VOLATILITY_TRIES = 24
+const MIN_VOL_SCORE    = 0.015
 
 function volatilityScore(candles: OHLCCandle[]): number {
   const closes = candles.map(c => c.close)
@@ -223,21 +249,15 @@ function volatilityScore(candles: OHLCCandle[]): number {
   const avg = closes.reduce((a, b) => a + b) / closes.length
   if (!avg) return 0
   const range = (hi - lo) / avg
-  // Reward reversals — price that swings back creates the most tension
   let reversals = 0
   for (let i = 2; i < closes.length; i++) {
-    const d1 = closes[i-1] - closes[i-2]
-    const d2 = closes[i]   - closes[i-1]
+    const d1 = closes[i - 1] - closes[i - 2]
+    const d2 = closes[i] - closes[i - 1]
     if (d1 * d2 < 0) reversals++
   }
   return range * (1 + reversals / closes.length * 2)
 }
 
-/**
- * Pick the target price that maximises crossings within the candle window.
- * Tries 20 evenly-spaced candidates between the 20th and 80th percentile so
- * the target is never at an extreme, and the chart seesaws over/under it.
- */
 function pickTarget(candles: OHLCCandle[]): number {
   const closes = candles.map(c => c.close).sort((a, b) => a - b)
   const p20 = closes[Math.floor(closes.length * 0.20)]
@@ -272,10 +292,9 @@ export async function buildChartClip(): Promise<ChartClip> {
   const days = Math.random() < 0.6 ? 1 as const : 7 as const
   const timeframe = days === 1 ? '30m' : '4h'
 
-  // 100-coin list catches mid-cap tokens like JUP that fall outside top 50
-  const topCoins  = await fetchTopCoins(100)
-  const topCoin   = topCoins.find(c => c.id === coin.id)
-  const iconUrl   = topCoin?.iconUrl ?? ''
+  const topCoins   = await fetchTopCoins(100)
+  const topCoin    = topCoins.find(c => c.id === coin.id)
+  const iconUrl    = topCoin?.iconUrl ?? ''
   const brandColor = COIN_COLORS[coin.id] ?? '#F7931A'
 
   const all = await fetchOHLC(coin.id, days)
@@ -300,7 +319,7 @@ export async function buildChartClip(): Promise<ChartClip> {
   return { coinId: coin.id, coinSymbol: coin.symbol, iconUrl, brandColor, candles, targetPrice, answer, timeframe }
 }
 
-export async function buildGameClips(count = 5): Promise<ChartClip[]> {
+export async function buildGameClips(count = 3): Promise<ChartClip[]> {
   const clips: ChartClip[] = []
   const errors: unknown[] = []
   while (clips.length < count) {

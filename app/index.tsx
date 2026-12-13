@@ -9,6 +9,7 @@ import { router, useFocusEffect } from 'expo-router'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useGameStore } from '../stores/useGameStore'
 import { createPrivateGame, fetchOpenMatches } from '../lib/matchmaking'
+import { fetchSolanaTrendingPools, type SolanaTrendingPool } from '../lib/coingecko'
 import type { DbGame } from '../lib/supabase'
 import {
   IS_MAINNET,
@@ -130,6 +131,7 @@ export default function HomeScreen() {
   const [showStakePicker, setShowStakePicker] = useState(false)
   const [openMatches, setOpenMatches]     = useState<DbGame[]>([])
   const [loadingOpen, setLoadingOpen]     = useState(false)
+  const [trendingPools, setTrendingPools] = useState<SolanaTrendingPool[]>([])
 
   const { account, connect, disconnect } = useMobileWallet()
   const { data: balanceLamports, isLoading: loadingBal, refetch: refetchBalance } = useSolBalance(account?.address)
@@ -197,6 +199,10 @@ export default function HomeScreen() {
       )
     )
   }
+  useEffect(() => {
+    fetchSolanaTrendingPools(6).then(setTrendingPools).catch(() => {})
+  }, [])
+
   useEffect(() => {
     const timer = setInterval(step, 2600)
     return () => clearInterval(timer)
@@ -322,7 +328,7 @@ export default function HomeScreen() {
               <View style={[s.avatarRing, !account && { borderColor: '#333' }]}>
                 <View style={s.avatarInner}>
                   <Text style={s.avatarTxt}>
-                    {account ? account.address.slice(0, 2).toUpperCase() : 'MW'}
+                    {account ? (account.label || account.address).slice(0, 2).toUpperCase() : 'MW'}
                   </Text>
                 </View>
               </View>
@@ -351,7 +357,7 @@ export default function HomeScreen() {
           {/* ── Market label ─────────────────────────────────────────────── */}
           <View style={s.marketLabelRow}>
             <Text style={s.marketLabel}>Live CoinGecko markets</Text>
-            <Text style={s.marketSub}>5 rounds · 1v1</Text>
+            <Text style={s.marketSub}>3 rounds · 1v1</Text>
           </View>
 
           {/* ── Carousel ─────────────────────────────────────────────────── */}
@@ -412,6 +418,33 @@ export default function HomeScreen() {
             </Pressable>
           </View>
 
+          {/* ── Trending on Solana (CoinGecko Onchain Long-Tail) ─────────── */}
+          {trendingPools.length > 0 && (
+            <View style={s.trendingWrap}>
+              <View style={s.sectionHeader}>
+                <Text style={s.sectionTitle}>Trending on Solana</Text>
+                <Text style={s.seeAll}>CoinGecko Onchain</Text>
+              </View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={s.trendingScroll}
+              >
+                {trendingPools.map((pool) => {
+                  const up = pool.change24h >= 0
+                  return (
+                    <Pressable key={pool.id} style={s.trendPill} onPress={() => router.push('/scan')}>
+                      <Text style={s.trendName} numberOfLines={1}>{pool.name}</Text>
+                      <Text style={[s.trendChg, { color: up ? '#4ade80' : '#ff6b6b' }]}>
+                        {up ? '+' : ''}{pool.change24h.toFixed(1)}%
+                      </Text>
+                    </Pressable>
+                  )
+                })}
+              </ScrollView>
+            </View>
+          )}
+
           {/* ── Open matches (live Supabase waiting lobbies) ─────────────── */}
           <View style={s.sectionHeader}>
             <Text style={s.sectionTitle}>Open P2P matches</Text>
@@ -447,7 +480,8 @@ export default function HomeScreen() {
             )}
           </View>
 
-          <View style={{ height: 24 }} />
+          <Text style={s.cgAttrib}>Market & onchain data powered by CoinGecko</Text>
+          <View style={{ height: 18 }} />
         </ScrollView>
 
         {/* Stake picker sheet (real SOL presets) */}
@@ -656,6 +690,20 @@ const s = StyleSheet.create({
     paddingHorizontal: 16, paddingVertical: 7,
   },
   playBtnTxt: { fontSize: 13, fontWeight: '600', color: '#fff' },
+
+  trendingWrap: { marginBottom: 20 },
+  trendingScroll: { paddingHorizontal: 16, gap: 8 },
+  trendPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: '#111', borderRadius: 999,
+    borderWidth: 1, borderColor: '#222',
+    paddingHorizontal: 12, paddingVertical: 7,
+  },
+  trendName: { fontSize: 12, fontWeight: '600', color: '#fff', maxWidth: 84 },
+  trendChg:  { fontSize: 12, fontWeight: '600' },
+  cgAttrib: {
+    fontSize: 11, color: '#5c5c5c', textAlign: 'center', marginTop: 16,
+  },
 
   bottomNav: {
     flexDirection: 'row',

@@ -46,11 +46,13 @@ export const SOLANA_CLUSTER: SolanaCluster = IS_MAINNET
 
 export const APP_IDENTITY: AppIdentity = {
   name: 'Fracs',
-  uri: 'fracs://app',
+  uri: 'https://fracs.app',
 }
 
-// Deterministic Devnet match escrow PDA (override via EXPO_PUBLIC_SOLANA_TREASURY)
-const DEFAULT_DEVNET_TREASURY = 'HPdutPr6Ze8PP6ZQBqA57DGmb8Lukn3GQTi1G6xwgVUu'
+const API_BASE = (process.env.EXPO_PUBLIC_API_BASE_URL ?? 'https://fracs-api.vercel.app').replace(/\/$/, '')
+
+// Dedicated Fracs Devnet House Treasury (private key lives ONLY in Vercel secrets)
+const DEFAULT_DEVNET_TREASURY = '7GTRDp2hHckW4ZMihNRUFsHVNEfTBCLLwF863gQnsEiG'
 export const TREASURY_ADDRESS: Address = (() => {
   const configured = process.env.EXPO_PUBLIC_SOLANA_TREASURY?.trim()
   if (configured) {
@@ -60,7 +62,8 @@ export const TREASURY_ADDRESS: Address = (() => {
   return address(DEFAULT_DEVNET_TREASURY)
 })()
 
-export const PAYOUT_WEBHOOK_URL = process.env.EXPO_PUBLIC_PAYOUT_URL?.trim() || ''
+export const PAYOUT_WEBHOOK_URL =
+  process.env.EXPO_PUBLIC_PAYOUT_URL?.trim() || `${API_BASE}/api/payout`
 
 // ── SOL Units & Formatting ──────────────────────────────────────────────────
 
@@ -206,7 +209,7 @@ export async function confirmSignature({
   lastValidBlockHeight,
   rpc,
   signature,
-  timeoutMs = 45_000,
+  timeoutMs = 60_000,
 }: {
   lastValidBlockHeight: bigint
   rpc: Rpc<GetBlockHeightApi & GetSignatureStatusesApi>
@@ -274,6 +277,7 @@ export function useSolBalance(walletAddress?: Address) {
 export interface MatchTxResult {
   signature: string
   explorerUrl: string
+  payoutLamports?: number
 }
 
 export async function submitMatchEntryTx({
@@ -298,7 +302,7 @@ export async function submitMatchEntryTx({
     value: latestBlockhash,
   } = await withTimeout(
     client.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send(),
-    15_000,
+    25_000,
     'RPC blockhash fetch',
   )
 
@@ -338,7 +342,7 @@ export async function submitMatchEntryTx({
         })
         .send(),
     ]),
-    15_000,
+    25_000,
     'Balance & fee check',
   )
 
@@ -380,6 +384,7 @@ export async function submitMatchSettlementTx({
   opponentScore,
   stakeLamports,
   opponentMode,
+  entryTxSignature,
 }: {
   playerAddress: Address
   client: Client
@@ -389,10 +394,11 @@ export async function submitMatchSettlementTx({
   opponentScore: number
   stakeLamports: number
   opponentMode: 'p2p' | 'bot'
+  entryTxSignature?: string | null
 }): Promise<MatchTxResult> {
   const outcome = myScore > opponentScore ? 'win' : myScore === opponentScore ? 'tie' : 'loss'
 
-  // Optional backend treasury payout webhook (when configured)
+  // Backend Devnet treasury payout (verifies entryTxSignature on-chain & sends real SOL)
   if (PAYOUT_WEBHOOK_URL && (outcome === 'win' || outcome === 'tie')) {
     try {
       const res = await withTimeout(
@@ -407,18 +413,24 @@ export async function submitMatchSettlementTx({
             opponentScore,
             stakeLamports,
             opponentMode,
+            entryTxSignature,
           }),
         }),
-        20_000,
-        'Payout webhook',
+        25_000,
+        'Payout settlement',
       )
       if (res.ok) {
-        const body = (await res.json()) as { signature?: string }
-        if (body?.signature) {
+        const body = (await res.json()) as {
+          ok?: boolean
+          signature?: string
+          payoutLamports?: number
+        }
+        if (body?.ok && body?.signature) {
           assertIsSignature(body.signature)
           return {
             signature: body.signature,
             explorerUrl: getSolscanTxUrl(body.signature),
+            payoutLamports: body.payoutLamports,
           }
         }
       }
@@ -432,7 +444,7 @@ export async function submitMatchSettlementTx({
     value: latestBlockhash,
   } = await withTimeout(
     client.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send(),
-    15_000,
+    25_000,
     'RPC blockhash fetch',
   )
 
