@@ -267,7 +267,9 @@ export default function GameScreen() {
               Round {currentRound + 1} of {totalRounds} ·{' '}
               {clip.fractalSimilarity
                 ? `Fractal ${clip.fractalSimilarity}% · CoinGecko`
-                : `CoinGecko ${clip.timeframe} OHLC`}
+                : clip.isOnchainLongTail
+                  ? 'Solana DEX · CoinGecko Onchain'
+                  : `CoinGecko ${clip.timeframe} OHLC`}
             </Text>
           </View>
           <View style={s.timerWrap}>

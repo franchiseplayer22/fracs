@@ -11,6 +11,9 @@ interface Props {
   onClose: () => void
   walletAddress: string | null
   balanceLamports?: bigint
+  sgtVerified?: boolean
+  verifyingSgt?: boolean
+  onVerifySgt?: () => void
   onConnectWallet?: () => void
   onDisconnectWallet?: () => void
 }
@@ -20,6 +23,9 @@ export default function DepositSheetModal({
   onClose,
   walletAddress,
   balanceLamports,
+  sgtVerified,
+  verifyingSgt,
+  onVerifySgt,
   onConnectWallet,
   onDisconnectWallet,
 }: Props) {
@@ -77,6 +83,22 @@ export default function DepositSheetModal({
                 <Text style={s.copyBtnTxt}>Share</Text>
               </View>
             </Pressable>
+
+            {onVerifySgt && (
+              <Pressable
+                style={[s.sgtBtn, sgtVerified && s.sgtBtnVerified]}
+                onPress={onVerifySgt}
+                disabled={verifyingSgt || sgtVerified}
+              >
+                <Text style={[s.sgtBtnTxt, sgtVerified && { color: '#C9A227' }]}>
+                  {sgtVerified
+                    ? 'Seeker Genesis Token Verified ✓'
+                    : verifyingSgt
+                      ? 'Verifying Seeker Genesis Token…'
+                      : 'Verify Seeker Genesis Token (SGT)'}
+                </Text>
+              </Pressable>
+            )}
 
             {!IS_MAINNET && (
               <Pressable
@@ -176,6 +198,22 @@ const s = StyleSheet.create({
   copyBtnTxt: { fontSize: 12, fontWeight: '600', color: '#fff' },
   faucetBtn: { marginBottom: 12, paddingVertical: 6 },
   faucetTxt: { fontSize: 13, color: '#9945FF', fontWeight: '600' },
+  sgtBtn: {
+    width: '100%',
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#1a1a1a',
+    borderWidth: 1,
+    borderColor: '#C9A22755',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  sgtBtnVerified: {
+    backgroundColor: '#C9A22718',
+    borderColor: '#C9A227',
+  },
+  sgtBtnTxt: { fontSize: 13, color: '#fff', fontWeight: '600' },
   disconnectBtn: { marginBottom: 12, paddingVertical: 6 },
   disconnectTxt: { fontSize: 13, color: '#ff453a', fontWeight: '600' },
   connectBtn: {

@@ -9,7 +9,11 @@ import { router, useFocusEffect } from 'expo-router'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useGameStore } from '../stores/useGameStore'
 import { createPrivateGame, fetchOpenMatches } from '../lib/matchmaking'
-import { fetchSolanaTrendingPools, type SolanaTrendingPool } from '../lib/coingecko'
+import {
+  buildLongTailMatchClips,
+  fetchSolanaTrendingPools,
+  type SolanaTrendingPool,
+} from '../lib/coingecko'
 import type { DbGame } from '../lib/supabase'
 import {
   IS_MAINNET,
@@ -19,6 +23,7 @@ import {
   shortenAddress,
   solToLamports,
   useSolBalance,
+  verifySeekerGenesisToken,
 } from '../lib/solana'
 import { Ico } from '../components/Icon'
 import DepositSheetModal from '../components/DepositSheetModal'
@@ -132,13 +137,16 @@ export default function HomeScreen() {
   const [openMatches, setOpenMatches]     = useState<DbGame[]>([])
   const [loadingOpen, setLoadingOpen]     = useState(false)
   const [trendingPools, setTrendingPools] = useState<SolanaTrendingPool[]>([])
+  const [verifyingSgt, setVerifyingSgt]   = useState(false)
 
-  const { account, connect, disconnect } = useMobileWallet()
+  const { account, connect, disconnect, signIn } = useMobileWallet()
   const { data: balanceLamports, isLoading: loadingBal, refetch: refetchBalance } = useSolBalance(account?.address)
 
   const setPotStore            = useGameStore((s) => s.setPot)
   const setPendingFractalClips = useGameStore((s) => s.setPendingFractalClips)
   const resetGame              = useGameStore((s) => s.resetGame)
+  const sgtVerified            = useGameStore((s) => s.sgtVerified)
+  const setSgtStatus           = useGameStore((s) => s.setSgtStatus)
 
   const walletAddress = account?.address ?? null
 
@@ -236,6 +244,48 @@ export default function HomeScreen() {
       await disconnect()
     } catch {
       // Ignore disconnect errors
+    }
+  }
+
+  async function handleVerifySgt() {
+    if (!account?.address || verifyingSgt) return
+    setVerifyingSgt(true)
+    try {
+      const res = await verifySeekerGenesisToken({
+        playerAddress: account.address,
+        signIn,
+      })
+      setSgtStatus(res.verified, res.mintCount)
+      if (res.verified) {
+        Alert.alert('Seeker Verified', `Confirmed ${res.mintCount} Seeker Genesis Token on Solana Mainnet.`)
+      } else {
+        Alert.alert('No SGT Found', 'No Seeker Genesis Token was found in this wallet on Solana Mainnet.')
+      }
+    } catch (err) {
+      const info = classifySolanaError(err)
+      if (info.kind !== 'CANCELED') {
+        Alert.alert('Verification Error', info.message)
+      }
+    } finally {
+      setVerifyingSgt(false)
+    }
+  }
+
+  async function handlePlayLongTailPool(pool: SolanaTrendingPool) {
+    if (busy) return
+    setBusy(true)
+    try {
+      const addr = await ensureConnected()
+      if (!addr) return
+      const lamports = solToLamports(potSol)
+      setPotStore(lamports)
+      const clips = await buildLongTailMatchClips(pool, trendingPools, 3)
+      setPendingFractalClips(clips)
+      router.push({ pathname: '/queue', params: { pot: String(lamports), wallet: addr, source: 'longtail' } })
+    } catch {
+      Alert.alert('Pool Data Error', `Could not load CoinGecko Onchain candles for ${pool.name}.`)
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -340,9 +390,13 @@ export default function HomeScreen() {
                   <Ico name="chevronDown" size={13} color="#5c5c5c" />
                 </View>
                 <View style={s.rankRow}>
-                  <Ico name="shield" size={11} color={account ? '#00FF88' : '#8a8a8a'} />
-                  <Text style={[s.rankTxt, { color: account ? '#00FF88' : '#8a8a8a' }]}>
-                    {account ? (IS_MAINNET ? 'Solana Mainnet' : 'Solana Devnet') : 'MWA · Seed Vault'}
+                  <Ico name="shield" size={11} color={sgtVerified ? '#C9A227' : account ? '#00FF88' : '#8a8a8a'} />
+                  <Text style={[s.rankTxt, { color: sgtVerified ? '#C9A227' : account ? '#00FF88' : '#8a8a8a' }]}>
+                    {sgtVerified
+                      ? 'Seeker Verified ✓'
+                      : account
+                        ? (IS_MAINNET ? 'Solana Mainnet' : 'Solana Devnet')
+                        : 'MWA · Seed Vault'}
                   </Text>
                 </View>
               </View>
@@ -433,7 +487,7 @@ export default function HomeScreen() {
                 {trendingPools.map((pool) => {
                   const up = pool.change24h >= 0
                   return (
-                    <Pressable key={pool.id} style={s.trendPill} onPress={() => router.push('/scan')}>
+                    <Pressable key={pool.id} style={s.trendPill} onPress={() => handlePlayLongTailPool(pool)}>
                       <Text style={s.trendName} numberOfLines={1}>{pool.name}</Text>
                       <Text style={[s.trendChg, { color: up ? '#4ade80' : '#ff6b6b' }]}>
                         {up ? '+' : ''}{pool.change24h.toFixed(1)}%
@@ -512,6 +566,9 @@ export default function HomeScreen() {
           onClose={() => setShowDeposit(false)}
           walletAddress={walletAddress}
           balanceLamports={balanceLamports}
+          sgtVerified={sgtVerified}
+          verifyingSgt={verifyingSgt}
+          onVerifySgt={handleVerifySgt}
           onConnectWallet={() => { ensureConnected() }}
           onDisconnectWallet={handleDisconnect}
         />

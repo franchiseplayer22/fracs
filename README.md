@@ -14,9 +14,9 @@ Built for **Long Tail: Seeker Mobile Apps with CoinGecko Data** (CoinGecko API �
 Fracs uses the Seeker's **camera**, **Seed Vault / Mobile Wallet Adapter**, and **CoinGecko's live market + Solana onchain APIs** to turn any price chart in the real world (a laptop screen, TradingView tab, or screenshot) into an instant, playable 1v1 SOL prediction game:
 
 1. **Camera Chart Scanner (`app/scan.tsx`)** — Point your phone at any price chart (or upload a screenshot). The Fracs backend extracts the 30-point normalized price curve, resolves the token via CoinGecko Search, and slides it across 365-day CoinGecko OHLC histories to find the top historical fractal matches.
-2. **Play These Fracs → Live 3-Round Duel (`app/queue.tsx`, `app/game/[id].tsx`)** — Feed your matched fractals (or live CoinGecko OHLC markets) straight into a fast 3-round (`18s` per round) 1v1 up/down duel.
+2. **Play Long-Tail Solana DEX Pools & Matched Fracs (`app/index.tsx`, `app/queue.tsx`, `app/game/[id].tsx`)** — Tap any live trending Solana DEX pool on the Home screen (Raydium, Meteora, Pump.fun) to play a 3-round SOL wager directly on its real CoinGecko Onchain minute OHLCV candles, launch Quick Match (automatically mixing trending Solana long-tail pools + major markets), or feed your camera-matched fractals straight into a 3-round (`18s`/round) 1v1 duel.
 3. **P2P Matchmaking + 5-Second Solo-Judge Fallback (`lib/matchmaking.ts`)** — Pairs live players via Supabase Realtime. If no second human joins within **5 seconds**, a House Bot automatically takes the seat using the exact same live CoinGecko data and real SOL on-chain settlement path so a single judge never stalls on a spinner.
-4. **Real On-Chain SOL Entry & Automated Devnet SOL Payout (`lib/solana.ts`, `backend/api/payout.ts`)** — One-tap Seed Vault / MWA stake transfer on entry, verified on-chain by our backend treasury, which pays out **2× SOL on win** (or **1× refund on tie**) straight back to the player's wallet with one-tap **Solscan** verification.
+4. **Real On-Chain SOL Entry, Payout & Seeker Genesis Token Verification (`lib/solana.ts`, `backend/api/payout.ts`, `backend/api/sgt-verify.ts`)** — One-tap Seed Vault / MWA stake transfer on entry, verified on-chain by our backend treasury, which pays out **2× SOL on win** (or **1× refund on tie**) straight back to the player's wallet with one-tap **Solscan** verification — plus server-side **Seeker Genesis Token (SGT)** ownership verification via Sign-In-With-Solana (SIWS) on Solana Mainnet.
 
 ---
 
@@ -29,7 +29,8 @@ All CoinGecko requests are routed through our Vercel serverless proxy ([backend/
 | `GET /api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page={limit}&page=1&sparkline=false` | Loads top coins by market cap and coin thumbnails for the Queue coin carousel, 50-coin fractal scan universe, and active game rounds. |
 | `GET /api/v3/search?query={query}` | Powers live ticker disambiguation and icon lookup when confirming any scanned chart (including long-tail tokens). |
 | `GET /api/v3/coins/{id}/ohlc?vs_currency=usd&days={days}` | Fetches live `1`-day (`30m`), `7`-day (`4h`), and `365`-day (`1D`) OHLC candles that drive both the Pearson + Euclidean fractal matcher and the animated price-to-beat rounds. |
-| `GET /api/v3/onchain/networks/solana/trending_pools` | Surfaces live trending long-tail Solana DEX pools directly on the Home screen via CoinGecko Onchain API. |
+| `GET /api/v3/onchain/networks/solana/trending_pools` | Surfaces live trending long-tail Solana DEX pools (Raydium, Meteora, Pump.fun) directly on the Home screen via CoinGecko Onchain API. |
+| `GET /api/v3/onchain/networks/solana/pools/{pool_address}/ohlcv/minute?aggregate=5&limit=40` | Streams live 5-minute onchain DEX pool OHLCV candles so players can wager SOL directly on trending long-tail Solana tokens (both from the Home trending strip and mixed into every Quick Match). |
 
 ---
 
@@ -37,6 +38,7 @@ All CoinGecko requests are routed through our Vercel serverless proxy ([backend/
 
 - **Native Android App (Expo + React Native, no WebView/PWA wrapper):** Built with `@wallet-ui/react-native-kit`, `@solana/kit`, `@solana-program/system`, `@solana-program/memo`, and `react-native-quick-crypto` (`polyfill.ts` loaded before `expo-router/entry`).
 - **MWA / Seed Vault + `.skr` Identity:** Connects natively to Seeker's Seed Vault Wallet (displaying the wallet's `.skr` label and live Devnet SOL balance), handles cancel / insufficient SOL / RPC timeout cleanly, and opens `faucet.solana.com` in one tap if balance is too low.
+- **Seeker Genesis Token (SGT) Verification (`POST /api/sgt-nonce` + `POST /api/sgt-verify`):** Verifies Seeker hardware ownership server-side via Sign-In-With-Solana (`signIn` with HMAC-signed single-use challenge pinned to `solana:mainnet`) + `@solana/wallet-standard-util` (`verifySignIn`) + `@solana-mobile/skr-genesis-token` (`getSeekerGenesisTokens`) against Solana Mainnet Token-2022 mints, awarding a gold **`Seeker Verified ✓`** badge in the app.
 - **Verified On-Chain Wager & Payout:**
   - **Entry (`submitMatchEntryTx`):** Pre-flight balance + fee check → player signs a real Devnet `SystemProgram.transfer` (`0.01–0.25 SOL`) + `Memo` (`fracs:entry:<gameId>:<lamports>`) to the Devnet House Treasury (`7GTRDp2hHckW4ZMihNRUFsHVNEfTBCLLwF863gQnsEiG`).
   - **Settlement (`backend/api/payout.ts` + `submitMatchSettlementTx`):** Verifies the confirmed entry tx signature on Devnet RPC and sends real Devnet SOL (`2×` on win, `1×` refund on tie) + `Memo` back to the player's wallet, with one-tap **Solscan** links on the Result screen.

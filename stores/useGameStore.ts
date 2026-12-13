@@ -19,6 +19,8 @@ interface GameStore {
   opponentMode: OpponentMode
   opponentAddress: string | null
   walletAddress: string | null
+  sgtVerified: boolean
+  sgtMintCount: number
   potLamports: number
 
   entryTxSignature: string | null
@@ -38,6 +40,7 @@ interface GameStore {
   hasGuessed: boolean
 
   setWallet: (address: string | null) => void
+  setSgtStatus: (verified: boolean, mintCount?: number) => void
   setPot: (lamports: number) => void
   setEntryTxSignature: (sig: string | null) => void
   setSettlementTxSignature: (sig: string | null) => void
@@ -70,6 +73,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   opponentMode: 'p2p',
   opponentAddress: null,
   walletAddress: null,
+  sgtVerified: false,
+  sgtMintCount: 0,
   potLamports: DEFAULT_STAKE_LAMPORTS,
 
   entryTxSignature: null,
@@ -87,7 +92,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
   roundStartedAt: null,
   hasGuessed: false,
 
-  setWallet: (address) => set({ walletAddress: address }),
+  setWallet: (address) => set((s) => ({
+    walletAddress: address,
+    sgtVerified: s.walletAddress === address ? s.sgtVerified : false,
+    sgtMintCount: s.walletAddress === address ? s.sgtMintCount : 0,
+  })),
+  setSgtStatus: (verified, mintCount = 0) => set({ sgtVerified: verified, sgtMintCount: mintCount }),
   setPot: (lamports) => set({ potLamports: lamports }),
   setEntryTxSignature: (sig) => set({ entryTxSignature: sig }),
   setSettlementTxSignature: (sig) => set({ settlementTxSignature: sig }),

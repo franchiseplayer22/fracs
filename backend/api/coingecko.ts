@@ -3,9 +3,9 @@ import type { VercelRequest, VercelResponse } from '@vercel/node'
 const PRO_BASE = 'https://pro-api.coingecko.com/api/v3'
 const PUBLIC_BASE = 'https://api.coingecko.com/api/v3'
 
-// Strict allowlist of CoinGecko endpoints used by Fracs
+// Strict allowlist of CoinGecko v3 + Onchain Solana endpoints used by Fracs
 const ALLOWED_PATH_RE =
-  /^\/(coins\/markets|search|coins\/[a-z0-9-]+\/ohlc|onchain\/networks\/solana\/(trending_pools|tokens\/[A-Za-z0-9]+))(\?.*)?$/
+  /^\/(coins\/markets|search|coins\/[a-z0-9-]+\/ohlc|onchain\/networks\/solana\/(trending_pools|tokens\/[A-Za-z0-9]+|pools\/[A-Za-z0-9]+\/ohlcv\/(minute|hour|day)))(\?.*)?$/
 
 function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms))

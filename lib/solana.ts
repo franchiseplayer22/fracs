@@ -29,6 +29,8 @@ import {
   useMobileWallet,
   type AppIdentity,
   type Client,
+  type SignInPayload,
+  type SignInOutput,
   type SolanaCluster,
 } from '@wallet-ui/react-native-kit'
 
@@ -497,5 +499,71 @@ export async function submitMatchSettlementTx({
   return {
     signature,
     explorerUrl: getSolscanTxUrl(signature),
+  }
+}
+
+// ── Seeker Genesis Token (SGT) Server-Side SIWS Verification ────────────────
+
+export interface SgtVerifyResult {
+  verified: boolean
+  mintCount: number
+  mintAddresses: string[]
+}
+
+export async function verifySeekerGenesisToken({
+  playerAddress,
+  signIn,
+}: {
+  playerAddress: Address
+  signIn: (payload: SignInPayload) => Promise<SignInOutput>
+}): Promise<SgtVerifyResult> {
+  // 1. Fetch server-issued single-use SIWS challenge pinned to solana:mainnet
+  const nonceRes = await withTimeout(
+    fetch(`${API_BASE}/api/sgt-nonce`, { method: 'POST' }),
+    15_000,
+    'SGT challenge request',
+  )
+  if (!nonceRes.ok) {
+    throw new Error('Could not start Seeker verification challenge.')
+  }
+  const { payload, token } = (await nonceRes.json()) as {
+    payload: SignInPayload
+    token: string
+  }
+
+  // 2. Sign in with Solana via MWA / Seed Vault
+  const addrStr = playerAddress.toString()
+  const output = await signIn({ ...payload, address: addrStr })
+
+  // 3. Server verifies SIWS ed25519 signature + Mainnet Token-2022 SGT mints
+  const verifyRes = await withTimeout(
+    fetch(`${API_BASE}/api/sgt-verify`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        address: addrStr,
+        token,
+        signature: Array.from(output.signature),
+        signedMessage: Array.from(output.signedMessage),
+      }),
+    }),
+    25_000,
+    'Seeker Genesis Token verification',
+  )
+
+  const data = (await verifyRes.json().catch(() => ({}))) as {
+    verified?: boolean
+    mintCount?: number
+    mintAddresses?: string[]
+    error?: string
+  }
+  if (!verifyRes.ok) {
+    throw new Error(data.error ?? `Seeker verification failed (${verifyRes.status})`)
+  }
+
+  return {
+    verified: Boolean(data.verified),
+    mintCount: data.mintCount ?? 0,
+    mintAddresses: data.mintAddresses ?? [],
   }
 }

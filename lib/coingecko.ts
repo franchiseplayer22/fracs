@@ -6,6 +6,7 @@ export const COINGECKO_ENDPOINTS = [
   'GET /api/v3/search',
   'GET /api/v3/coins/{id}/ohlc',
   'GET /api/v3/onchain/networks/solana/trending_pools',
+  'GET /api/v3/onchain/networks/solana/pools/{pool_address}/ohlcv/minute',
 ] as const
 
 const OHLC_CACHE_TTL_MS = 5 * 60_000
@@ -87,9 +88,11 @@ export interface MarketCoin {
 
 export interface SolanaTrendingPool {
   id: string
+  poolAddress: string
   name: string
   priceUsd: string
   change24h: number
+  liquidityUsd: number
 }
 
 export interface OHLCCandle {
@@ -111,6 +114,7 @@ export interface ChartClip {
   timeframe: string
   fractalSimilarity?: number  // 0-100 when clip originates from a fractal scan match
   fractalDate?: string        // historical date range of matched fractal
+  isOnchainLongTail?: boolean // true when driven by CoinGecko Onchain Solana DEX OHLCV
 }
 
 // In-memory cache — avoids redundant markets calls during same session
@@ -144,7 +148,7 @@ export async function fetchTopCoins(limit = 50): Promise<MarketCoin[]> {
 /**
  * Fetch trending long-tail Solana DEX pools via CoinGecko Onchain API (proxied).
  */
-export async function fetchSolanaTrendingPools(limit = 6): Promise<SolanaTrendingPool[]> {
+export async function fetchSolanaTrendingPools(limit = 8): Promise<SolanaTrendingPool[]> {
   try {
     const res = await cgFetch('/onchain/networks/solana/trending_pools')
     if (!res.ok) return []
@@ -152,21 +156,106 @@ export async function fetchSolanaTrendingPools(limit = 6): Promise<SolanaTrendin
       data?: Array<{
         id: string
         attributes?: {
+          address?: string
           name?: string
           base_token_price_usd?: string
+          reserve_in_usd?: string
           price_change_percentage?: { h24?: string }
         }
       }>
     }
-    return (json.data ?? []).slice(0, limit).map((item) => ({
-      id: item.id,
-      name: (item.attributes?.name ?? 'SOL').split('/')[0].trim(),
-      priceUsd: item.attributes?.base_token_price_usd ?? '0',
-      change24h: Number(item.attributes?.price_change_percentage?.h24 ?? 0),
-    }))
+    return (json.data ?? [])
+      .filter((item) => Boolean(item.attributes?.address))
+      .slice(0, limit)
+      .map((item) => ({
+        id: item.id,
+        poolAddress: item.attributes!.address!,
+        name: (item.attributes?.name ?? 'SOL').split('/')[0].trim(),
+        priceUsd: item.attributes?.base_token_price_usd ?? '0',
+        change24h: Number(item.attributes?.price_change_percentage?.h24 ?? 0),
+        liquidityUsd: Number(item.attributes?.reserve_in_usd ?? 0),
+      }))
   } catch {
     return []
   }
+}
+
+/**
+ * Fetch live 5-minute OHLCV candles for a long-tail Solana DEX pool via CoinGecko Onchain API.
+ */
+export async function fetchSolanaPoolOHLCV(poolAddress: string): Promise<OHLCCandle[]> {
+  const cacheKey = `pool:${poolAddress}`
+  const cached = _ohlcCache.get(cacheKey)
+  if (cached && Date.now() - cached.fetchedAt < OHLC_CACHE_TTL_MS) {
+    return cached.data
+  }
+
+  const res = await cgFetch(
+    `/onchain/networks/solana/pools/${poolAddress}/ohlcv/minute?aggregate=5&limit=36`,
+  )
+  if (!res.ok) {
+    if (cached) return cached.data
+    throw new Error(`CG Onchain OHLCV ${res.status}`)
+  }
+  const json = await res.json() as {
+    data?: { attributes?: { ohlcv_list?: [number, number, number, number, number, number][] } }
+  }
+  const raw = json.data?.attributes?.ohlcv_list ?? []
+  const candles: OHLCCandle[] = raw
+    .map(([tsSec, open, high, low, close]) => ({
+      timestamp: tsSec * 1000,
+      open: Number(open),
+      high: Number(high),
+      low: Number(low),
+      close: Number(close),
+    }))
+    .filter((c) => Number.isFinite(c.close) && c.close > 0)
+    .sort((a, b) => a.timestamp - b.timestamp)
+
+  _ohlcCache.set(cacheKey, { data: candles, fetchedAt: Date.now() })
+  return candles
+}
+
+/** Build a playable ChartClip directly from a live long-tail Solana DEX pool. */
+export async function buildSolanaPoolClip(pool: SolanaTrendingPool): Promise<ChartClip> {
+  const all = await fetchSolanaPoolOHLCV(pool.poolAddress)
+  if (all.length < 12) throw new Error(`Not enough pool candles for ${pool.name}`)
+  const candles = all.slice(-CLIP_SIZE)
+  const targetPrice = pickTarget(candles)
+  const answer: 'up' | 'down' = candles[candles.length - 1].close >= targetPrice ? 'up' : 'down'
+  return {
+    coinId: pool.poolAddress,
+    coinSymbol: pool.name.slice(0, 10).toUpperCase(),
+    iconUrl: 'https://assets.coingecko.com/coins/images/4128/small/solana.png',
+    brandColor: '#9945FF',
+    candles,
+    targetPrice,
+    answer,
+    timeframe: '5m DEX',
+    isOnchainLongTail: true,
+  }
+}
+
+/** Build a 3-round match featuring a chosen trending Solana DEX pool + other long-tail pools. */
+export async function buildLongTailMatchClips(
+  featured: SolanaTrendingPool,
+  allPools: SolanaTrendingPool[],
+  count = 3,
+): Promise<ChartClip[]> {
+  const ordered = [featured, ...allPools.filter((p) => p.poolAddress !== featured.poolAddress)]
+  const clips: ChartClip[] = []
+  for (const pool of ordered) {
+    if (clips.length >= count) break
+    try {
+      clips.push(await buildSolanaPoolClip(pool))
+    } catch {
+      // Skip pools with sparse OHLCV and continue
+    }
+  }
+  while (clips.length < count) {
+    clips.push(await buildChartClip())
+  }
+  return clips
 }
 
 export interface CoinSearchResult {
@@ -321,6 +410,23 @@ export async function buildChartClip(): Promise<ChartClip> {
 
 export async function buildGameClips(count = 3): Promise<ChartClip[]> {
   const clips: ChartClip[] = []
+
+  // Include 1 live trending Solana long-tail DEX pool in every match via CoinGecko Onchain OHLCV
+  try {
+    const pools = await fetchSolanaTrendingPools(6)
+    const shuffled = [...pools].sort(() => Math.random() - 0.5)
+    for (const pool of shuffled) {
+      try {
+        clips.push(await buildSolanaPoolClip(pool))
+        break
+      } catch {
+        // Try next trending pool
+      }
+    }
+  } catch {
+    // Graceful fallback to core CoinGecko OHLC coins
+  }
+
   const errors: unknown[] = []
   while (clips.length < count) {
     try { clips.push(await buildChartClip()) } catch (e) {
