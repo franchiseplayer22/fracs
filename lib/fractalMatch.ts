@@ -1,4 +1,4 @@
-import { fetchTopCoins, fetchOHLC, type OHLCCandle } from './coingecko'
+import { fetchTopCoins, fetchOHLC, COIN_COLORS, type ChartClip, type OHLCCandle } from './coingecko'
 
 export interface FractalMatch {
   coinId: string
@@ -136,6 +136,31 @@ export async function findFractalMatches(
   }
 
   return filtered
+}
+
+/**
+ * Convert completed fractal matches directly into playable ChartClip rounds
+ * so scanned chart matches plug straight into the main game loop.
+ */
+export function fractalMatchesToClips(matches: FractalMatch[]): ChartClip[] {
+  return matches.map((m) => {
+    const tail = m.candles.slice(-29)
+    const candles = [...tail, m.revealCandle]
+    const targetPrice = m.revealCandle.open
+    const answer: 'up' | 'down' = m.revealCandle.close >= targetPrice ? 'up' : 'down'
+    return {
+      coinId: m.coinId,
+      coinSymbol: m.coinSymbol,
+      iconUrl: m.iconUrl ?? '',
+      brandColor: COIN_COLORS[m.coinId] ?? '#F7931A',
+      candles,
+      targetPrice,
+      answer,
+      timeframe: '1D',
+      fractalSimilarity: Math.round(m.similarity * 100),
+      fractalDate: m.date,
+    }
+  })
 }
 
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']

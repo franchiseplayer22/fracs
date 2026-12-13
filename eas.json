@@ -1,0 +1,41 @@
+{
+  "cli": {
+    "version": ">= 14.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_SOLANA_CLUSTER": "devnet",
+        "EXPO_PUBLIC_SOLANA_RPC_URL": "https://api.devnet.solana.com"
+      }
+    },
+    "dapp-store": {
+      "distribution": "store",
+      "android": {
+        "buildType": "apk",
+        "gradleCommand": ":app:assembleRelease"
+      },
+      "env": {
+        "EXPO_PUBLIC_SOLANA_CLUSTER": "devnet",
+        "EXPO_PUBLIC_SOLANA_RPC_URL": "https://api.devnet.solana.com"
+      }
+    },
+    "production": {
+      "distribution": "store",
+      "android": {
+        "buildType": "apk",
+        "gradleCommand": ":app:assembleRelease"
+      },
+      "env": {
+        "EXPO_PUBLIC_SOLANA_CLUSTER": "devnet",
+        "EXPO_PUBLIC_SOLANA_RPC_URL": "https://api.devnet.solana.com"
+      }
+    }
+  }
+}

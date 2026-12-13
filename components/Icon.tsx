@@ -149,6 +149,48 @@ const icons = {
       <Path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" stroke={c} strokeWidth="1.5" />
     </Svg>
   ),
+  shield: (c: string) => (
+    <Svg viewBox="0 0 24 24" fill="none">
+      <Path d="M12 2l8 3v6c0 5-4 9-8 11C8 20 4 16 4 11V5l8-3z" stroke={c} strokeWidth="1.5" strokeLinejoin="round" />
+    </Svg>
+  ),
+  chevronUp: (c: string) => (
+    <Svg viewBox="0 0 24 24" fill="none">
+      <Path d="M18 15l-6-6-6 6" stroke={c} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  ),
+  chevronDown: (c: string) => (
+    <Svg viewBox="0 0 24 24" fill="none">
+      <Path d="M6 9l6 6 6-6" stroke={c} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  ),
+  bell: (c: string) => (
+    <Svg viewBox="0 0 24 24" fill="none">
+      <Path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" stroke={c} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M13.73 21a2 2 0 0 1-3.46 0" stroke={c} strokeWidth="1.5" strokeLinecap="round" />
+    </Svg>
+  ),
+  gamepad: (c: string) => (
+    <Svg viewBox="0 0 24 24" fill="none">
+      <Rect x="2" y="6" width="20" height="12" rx="4" stroke={c} strokeWidth="1.5" />
+      <Path d="M6 12h4M8 10v4" stroke={c} strokeWidth="1.5" strokeLinecap="round" />
+      <Circle cx="15" cy="11" r="1" fill={c} />
+      <Circle cx="17" cy="13" r="1" fill={c} />
+    </Svg>
+  ),
+  clock: (c: string) => (
+    <Svg viewBox="0 0 24 24" fill="none">
+      <Circle cx="12" cy="12" r="9" stroke={c} strokeWidth="1.5" />
+      <Path d="M12 7v5l3 3" stroke={c} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  ),
+  refresh: (c: string) => (
+    <Svg viewBox="0 0 24 24" fill="none">
+      <Path d="M23 4v6h-6" stroke={c} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M1 20v-6h6" stroke={c} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" stroke={c} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  ),
   scan: (c: string) => (
     <Svg viewBox="0 0 24 24" fill="none">
       <Path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2" stroke={c} strokeWidth="1.5" strokeLinecap="round" />

@@ -17,6 +17,23 @@
         "foregroundImage": "./assets/icon.png"
       },
       "package": "com.fracs.app",
+      "versionCode": 1,
+      "permissions": [
+        "android.permission.INTERNET",
+        "android.permission.CAMERA"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": false,
+          "data": [
+            { "scheme": "fracs", "host": "lobby" },
+            { "scheme": "fracs", "host": "join" },
+            { "scheme": "fracs", "host": "app" }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ],
       "predictiveBackGestureEnabled": false
     },
     "web": {
@@ -25,13 +42,24 @@
     "plugins": [
       "expo-router",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Fracs to scan price charts with your camera."
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "android": {
-            "minSdkVersion": 23
+            "minSdkVersion": 24,
+            "usesCleartextTraffic": false,
+            "enableMinifyInReleaseBuilds": false,
+            "extraProguardRules": "-keep class com.solana.mobilewalletadapter.** { *; }\n-keep class com.solanamobile.** { *; }"
           }
         }
-      ]
+      ],
+      "react-native-quick-crypto",
+      "./plugins/withReleaseSigning"
     ],
     "experiments": {
       "typedRoutes": true

@@ -11,8 +11,9 @@ import { router } from 'expo-router'
 import Svg, { Line, Rect, Text as SvgText } from 'react-native-svg'
 import { Ico } from '../components/Icon'
 import { extractChartSeries } from '../lib/chartExtract'
-import { findFractalMatches, type FractalMatch } from '../lib/fractalMatch'
+import { findFractalMatches, fractalMatchesToClips, type FractalMatch } from '../lib/fractalMatch'
 import { searchCoin, searchCoins, fetchOHLC, type OHLCCandle, type CoinSearchResult } from '../lib/coingecko'
+import { useGameStore } from '../stores/useGameStore'
 import LiveCandleChart from '../components/LiveCandleChart'
 
 type Stage = 'camera' | 'processing' | 'confirm' | 'results'
@@ -413,6 +414,14 @@ export default function ScanScreen() {
   const [searchResults, setSearchResults] = useState<CoinSearchResult[]>([])
   const [selectedResult, setSelectedResult] = useState<CoinSearchResult | null>(null)
   const [isSearching, setIsSearching] = useState(false)
+  const setPendingFractalClips = useGameStore((s) => s.setPendingFractalClips)
+
+  const handlePlayMatches = useCallback(() => {
+    if (matches.length === 0) return
+    const clips = fractalMatchesToClips(matches)
+    setPendingFractalClips(clips)
+    router.push({ pathname: '/queue', params: { source: 'fractal' } })
+  }, [matches, setPendingFractalClips])
 
   // ── Stacked carousel state ───────────────────────────────────────
   const posAnim = useRef(new Animated.Value(0)).current
@@ -974,8 +983,8 @@ export default function ScanScreen() {
         <Pressable style={s.ghostPill} onPress={() => setStage('camera')}>
           <Text style={s.ghostPillTxt}>New Scan</Text>
         </Pressable>
-        <Pressable style={s.whitePill} onPress={() => router.back()}>
-          <Text style={s.whitePillTxt}>Done</Text>
+        <Pressable style={s.whitePill} onPress={handlePlayMatches}>
+          <Text style={s.whitePillTxt}>Play These Fracs</Text>
         </Pressable>
       </View>
 
