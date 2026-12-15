@@ -90,9 +90,13 @@ export interface SolanaTrendingPool {
   id: string
   poolAddress: string
   name: string
+  pairName: string
   priceUsd: string
   change24h: number
   liquidityUsd: number
+  volume24hUsd: number
+  dexName: string
+  baseTokenAddress: string | null
 }
 
 export interface OHLCCandle {
@@ -160,21 +164,41 @@ export async function fetchSolanaTrendingPools(limit = 8): Promise<SolanaTrendin
           name?: string
           base_token_price_usd?: string
           reserve_in_usd?: string
+          volume_usd?: { h24?: string }
           price_change_percentage?: { h24?: string }
+        }
+        relationships?: {
+          base_token?: { data?: { id?: string } }
+          dex?: { data?: { id?: string } }
         }
       }>
     }
     return (json.data ?? [])
       .filter((item) => Boolean(item.attributes?.address))
       .slice(0, limit)
-      .map((item) => ({
-        id: item.id,
-        poolAddress: item.attributes!.address!,
-        name: (item.attributes?.name ?? 'SOL').split('/')[0].trim(),
-        priceUsd: item.attributes?.base_token_price_usd ?? '0',
-        change24h: Number(item.attributes?.price_change_percentage?.h24 ?? 0),
-        liquidityUsd: Number(item.attributes?.reserve_in_usd ?? 0),
-      }))
+      .map((item) => {
+        const rawBaseId = item.relationships?.base_token?.data?.id ?? ''
+        const baseTokenAddress = rawBaseId.startsWith('solana_')
+          ? rawBaseId.slice('solana_'.length)
+          : (rawBaseId || null)
+        const rawDex = item.relationships?.dex?.data?.id ?? 'solana-dex'
+        const dexName = rawDex
+          .replace(/[-_]/g, ' ')
+          .replace(/\b\w/g, (c) => c.toUpperCase())
+        const pairName = (item.attributes?.name ?? 'SOL / USD').trim()
+        return {
+          id: item.id,
+          poolAddress: item.attributes!.address!,
+          name: pairName.split('/')[0].trim(),
+          pairName,
+          priceUsd: item.attributes?.base_token_price_usd ?? '0',
+          change24h: Number(item.attributes?.price_change_percentage?.h24 ?? 0),
+          liquidityUsd: Number(item.attributes?.reserve_in_usd ?? 0),
+          volume24hUsd: Number(item.attributes?.volume_usd?.h24 ?? 0),
+          dexName,
+          baseTokenAddress,
+        }
+      })
   } catch {
     return []
   }

@@ -27,6 +27,7 @@ import {
 } from '../lib/solana'
 import { Ico } from '../components/Icon'
 import DepositSheetModal from '../components/DepositSheetModal'
+import PoolDrawerModal from '../components/PoolDrawerModal'
 
 const SOL_ICON = 'https://assets.coingecko.com/coins/images/4128/small/solana.png'
 
@@ -137,6 +138,7 @@ export default function HomeScreen() {
   const [openMatches, setOpenMatches]     = useState<DbGame[]>([])
   const [loadingOpen, setLoadingOpen]     = useState(false)
   const [trendingPools, setTrendingPools] = useState<SolanaTrendingPool[]>([])
+  const [selectedPool, setSelectedPool]   = useState<SolanaTrendingPool | null>(null)
   const [verifyingSgt, setVerifyingSgt]   = useState(false)
 
   const { account, connect, disconnect, signIn } = useMobileWallet()
@@ -287,6 +289,7 @@ export default function HomeScreen() {
       setPotStore(lamports)
       const clips = await buildLongTailMatchClips(pool, trendingPools, 3)
       setPendingFractalClips(clips)
+      setSelectedPool(null)
       router.push({ pathname: '/queue', params: { pot: String(lamports), wallet: addr, source: 'longtail' } })
     } catch {
       Alert.alert('Pool Data Error', `Could not load CoinGecko Onchain candles for ${pool.name}.`)
@@ -493,7 +496,7 @@ export default function HomeScreen() {
                 {trendingPools.map((pool) => {
                   const up = pool.change24h >= 0
                   return (
-                    <Pressable key={pool.id} style={s.trendPill} onPress={() => handlePlayLongTailPool(pool)}>
+                    <Pressable key={pool.id} style={s.trendPill} onPress={() => setSelectedPool(pool)}>
                       <Text style={s.trendName} numberOfLines={1}>{pool.name}</Text>
                       <Text style={[s.trendChg, { color: up ? '#4ade80' : '#ff6b6b' }]}>
                         {up ? '+' : ''}{pool.change24h.toFixed(1)}%
@@ -578,6 +581,14 @@ export default function HomeScreen() {
           onVerifySgt={handleVerifySgt}
           onConnectWallet={() => { ensureConnected() }}
           onDisconnectWallet={handleDisconnect}
+        />
+
+        <PoolDrawerModal
+          pool={selectedPool}
+          potSol={potSol}
+          busy={busy}
+          onClose={() => setSelectedPool(null)}
+          onWager={(p) => handlePlayLongTailPool(p)}
         />
 
         {/* ── Bottom nav ───────────────────────────────────────────────────── */}
