@@ -78,13 +78,9 @@ function fmt(p){
 async function fetchCoinGeckoOHLC(iv){
   const days = DAYS_BY_IV[iv] || 365;
   if (!COIN_ID) return FALLBACK;
-  const qs = new URLSearchParams({
-    path: '/coins/' + encodeURIComponent(COIN_ID) + '/ohlc',
-    vs_currency: 'usd',
-    days: String(days),
-  });
+  const cgPath = '/coins/' + encodeURIComponent(COIN_ID) + '/ohlc?vs_currency=usd&days=' + days;
   try {
-    const r = await fetch(API_BASE + '/api/coingecko?' + qs.toString());
+    const r = await fetch(API_BASE + '/api/coingecko?path=' + encodeURIComponent(cgPath));
     if(!r.ok) throw 0;
     const raw = await r.json();
     if(!Array.isArray(raw)||raw.length<2) throw 0;

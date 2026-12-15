@@ -91,6 +91,7 @@ export interface SolanaTrendingPool {
   poolAddress: string
   name: string
   pairName: string
+  iconUrl: string | null
   priceUsd: string
   change24h: number
   liquidityUsd: number
@@ -154,7 +155,7 @@ export async function fetchTopCoins(limit = 50): Promise<MarketCoin[]> {
  */
 export async function fetchSolanaTrendingPools(limit = 8): Promise<SolanaTrendingPool[]> {
   try {
-    const res = await cgFetch('/onchain/networks/solana/trending_pools')
+    const res = await cgFetch('/onchain/networks/solana/trending_pools?include=base_token')
     if (!res.ok) return []
     const json = await res.json() as {
       data?: Array<{
@@ -172,6 +173,20 @@ export async function fetchSolanaTrendingPools(limit = 8): Promise<SolanaTrendin
           dex?: { data?: { id?: string } }
         }
       }>
+      included?: Array<{
+        id: string
+        type: string
+        attributes?: {
+          image_url?: string
+        }
+      }>
+    }
+    const tokenImages = new Map<string, string>()
+    for (const inc of json.included ?? []) {
+      const img = inc.attributes?.image_url
+      if (inc.id && img && img !== 'missing.png' && img.startsWith('http')) {
+        tokenImages.set(inc.id, img)
+      }
     }
     return (json.data ?? [])
       .filter((item) => Boolean(item.attributes?.address))
@@ -191,6 +206,7 @@ export async function fetchSolanaTrendingPools(limit = 8): Promise<SolanaTrendin
           poolAddress: item.attributes!.address!,
           name: pairName.split('/')[0].trim(),
           pairName,
+          iconUrl: (rawBaseId && tokenImages.get(rawBaseId)) || null,
           priceUsd: item.attributes?.base_token_price_usd ?? '0',
           change24h: Number(item.attributes?.price_change_percentage?.h24 ?? 0),
           liquidityUsd: Number(item.attributes?.reserve_in_usd ?? 0),

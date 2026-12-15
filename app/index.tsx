@@ -497,6 +497,9 @@ export default function HomeScreen() {
                   const up = pool.change24h >= 0
                   return (
                     <Pressable key={pool.id} style={s.trendPill} onPress={() => setSelectedPool(pool)}>
+                      {pool.iconUrl ? (
+                        <Image source={{ uri: pool.iconUrl }} style={s.trendIcon} />
+                      ) : null}
                       <Text style={s.trendName} numberOfLines={1}>{pool.name}</Text>
                       <Text style={[s.trendChg, { color: up ? '#4ade80' : '#ff6b6b' }]}>
                         {up ? '+' : ''}{pool.change24h.toFixed(1)}%
@@ -585,10 +588,7 @@ export default function HomeScreen() {
 
         <PoolDrawerModal
           pool={selectedPool}
-          potSol={potSol}
-          busy={busy}
           onClose={() => setSelectedPool(null)}
-          onWager={(p) => handlePlayLongTailPool(p)}
         />
 
         {/* ── Bottom nav ───────────────────────────────────────────────────── */}
@@ -772,8 +772,9 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 6,
     backgroundColor: '#111', borderRadius: 999,
     borderWidth: 1, borderColor: '#222',
-    paddingHorizontal: 12, paddingVertical: 7,
+    paddingHorizontal: 10, paddingVertical: 6,
   },
+  trendIcon: { width: 18, height: 18, borderRadius: 9, backgroundColor: '#1c1c1e' },
   trendName: { fontSize: 12, fontWeight: '600', color: '#fff', maxWidth: 84 },
   trendChg:  { fontSize: 12, fontWeight: '600' },
   cgAttrib: {

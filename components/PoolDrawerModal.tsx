@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import {
   Modal, View, Text, Pressable, StyleSheet,
-  Dimensions, Linking, ActivityIndicator,
+  Dimensions, Linking, Image,
 } from 'react-native'
 import { WebView } from 'react-native-webview'
 import type { SolanaTrendingPool } from '../lib/coingecko'
@@ -134,14 +134,10 @@ async function loadInterval(iv){
   if(!chart) initChart();
 
   const cfg = IV_MAP[iv] || IV_MAP['5m'];
-  const qs = new URLSearchParams({
-    path: '/onchain/networks/solana/pools/' + encodeURIComponent(POOL_ADDR) + '/ohlcv/' + cfg.tf,
-    aggregate: String(cfg.agg),
-    limit: String(cfg.limit),
-  });
+  const cgPath = '/onchain/networks/solana/pools/' + encodeURIComponent(POOL_ADDR) + '/ohlcv/' + cfg.tf + '?aggregate=' + cfg.agg + '&limit=' + cfg.limit;
 
   try {
-    const r = await fetch(API_BASE + '/api/coingecko?' + qs.toString());
+    const r = await fetch(API_BASE + '/api/coingecko?path=' + encodeURIComponent(cgPath));
     if(!r.ok) throw 0;
     const json = await r.json();
     const list = (json && json.data && json.data.attributes && json.data.attributes.ohlcv_list) || [];
@@ -181,18 +177,12 @@ async function loadInterval(iv){
 
 interface Props {
   pool: SolanaTrendingPool | null
-  potSol: number
-  busy?: boolean
   onClose: () => void
-  onWager: (pool: SolanaTrendingPool) => void
 }
 
 export default function PoolDrawerModal({
   pool,
-  potSol,
-  busy = false,
   onClose,
-  onWager,
 }: Props) {
   const [interval, setInterval] = useState<PoolInterval>('5m')
   const webRef = useRef<any>(null)
@@ -211,7 +201,7 @@ export default function PoolDrawerModal({
   if (!pool) return null
 
   const up = pool.change24h >= 0
-  const CHART_H = Math.round(SH * 0.36)
+  const CHART_H = Math.round(SH * 0.40)
   const tradeUrl = pool.baseTokenAddress
     ? `https://jup.ag/swap/SOL-${pool.baseTokenAddress}`
     : `https://www.geckoterminal.com/solana/pools/${pool.poolAddress}`
@@ -223,12 +213,16 @@ export default function PoolDrawerModal({
         <View style={mm.sheet}>
           <View style={mm.handle} />
 
-          {/* Header — matches MatchModal 1:1 */}
+          {/* Header — matches MatchModal 1:1 with real CoinGecko token thumbnail */}
           <View style={mm.head}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-              <View style={mm.iconBadge}>
-                <Text style={mm.iconBadgeTxt}>{pool.name.slice(0, 2).toUpperCase()}</Text>
-              </View>
+              {pool.iconUrl ? (
+                <Image source={{ uri: pool.iconUrl }} style={mm.icon} />
+              ) : (
+                <View style={mm.iconBadge}>
+                  <Text style={mm.iconBadgeTxt}>{pool.name.slice(0, 2).toUpperCase()}</Text>
+                </View>
+              )}
               <View style={{ flex: 1 }}>
                 <Text style={mm.coin} numberOfLines={1}>{pool.name}</Text>
                 <Text style={mm.meta} numberOfLines={1}>
@@ -298,27 +292,15 @@ export default function PoolDrawerModal({
             </View>
           </View>
 
-          {/* Action pills: Wager SOL + Trade on Jupiter */}
+          {/* Primary trade pill CTA */}
           <Pressable
-            style={[mm.primaryBtn, busy && { opacity: 0.7 }]}
-            onPress={() => onWager(pool)}
-            disabled={busy}
-          >
-            {busy ? (
-              <ActivityIndicator size="small" color="#000" />
-            ) : (
-              <Text style={mm.primaryBtnTxt}>Wager {potSol} SOL on this chart</Text>
-            )}
-          </Pressable>
-
-          <Pressable
-            style={mm.secondaryBtn}
+            style={mm.primaryBtn}
             onPress={() => Linking.openURL(tradeUrl)}
           >
-            <Text style={mm.secondaryBtnTxt}>
+            <Text style={mm.primaryBtnTxt}>
               {pool.baseTokenAddress ? `Trade ${pool.name} on Jupiter` : 'View pool on GeckoTerminal'}
             </Text>
-            <Ico name="externalLink" size={14} color="#fff" />
+            <Ico name="externalLink" size={15} color="#000" />
           </Pressable>
 
           <Text style={mm.attrib}>Live Solana DEX OHLCV · Data by CoinGecko</Text>
@@ -349,6 +331,7 @@ const mm = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 18, paddingVertical: 10, gap: 10,
   },
+  icon: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#2c2c2e' },
   iconBadge: {
     width: 34, height: 34, borderRadius: 17,
     backgroundColor: '#2c2c2e',
