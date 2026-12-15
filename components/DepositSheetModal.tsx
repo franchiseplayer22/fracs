@@ -12,6 +12,7 @@ interface Props {
   walletAddress: string | null
   balanceLamports?: bigint
   sgtVerified?: boolean
+  sgtMemberNumber?: number | null
   verifyingSgt?: boolean
   onVerifySgt?: () => void
   onConnectWallet?: () => void
@@ -24,6 +25,7 @@ export default function DepositSheetModal({
   walletAddress,
   balanceLamports,
   sgtVerified,
+  sgtMemberNumber,
   verifyingSgt,
   onVerifySgt,
   onConnectWallet,
@@ -92,7 +94,9 @@ export default function DepositSheetModal({
               >
                 <Text style={[s.sgtBtnTxt, sgtVerified && { color: '#C9A227' }]}>
                   {sgtVerified
-                    ? 'Seeker Genesis Token Verified ✓'
+                    ? sgtMemberNumber
+                      ? `Seeker #${sgtMemberNumber} Verified ✓`
+                      : 'Seeker Genesis Token Verified ✓'
                     : verifyingSgt
                       ? 'Verifying Seeker Genesis Token…'
                       : 'Verify Seeker Genesis Token (SGT)'}

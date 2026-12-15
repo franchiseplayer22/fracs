@@ -9,6 +9,36 @@ const MAINNET_RPC_URL =
 
 const consumedNonces = new Set<string>()
 
+/**
+ * Normalize byte arrays that may arrive either as raw bytes OR as UTF-8 encoded
+ * Base64 strings (working around @wallet-ui/react-native-kit's stringToUint8Array).
+ */
+function decodePossiblyBase64Bytes(input: unknown, expectedRawLength?: number): Uint8Array | null {
+  if (typeof input === 'string') {
+    const buf = Buffer.from(input, 'base64')
+    return expectedRawLength && buf.length !== expectedRawLength ? null : new Uint8Array(buf)
+  }
+  if (!Array.isArray(input) || input.length === 0) return null
+  const raw = new Uint8Array(input)
+  if (expectedRawLength) {
+    if (raw.length === expectedRawLength) return raw
+    // If raw is UTF-8 ASCII base64 (e.g. 88 bytes for a 64-byte Ed25519 signature)
+    const asText = Buffer.from(raw).toString('utf8').trim()
+    const decoded = Buffer.from(asText, 'base64')
+    if (decoded.length === expectedRawLength) return new Uint8Array(decoded)
+    return null
+  }
+  // For signedMessage: raw SIWS text starts with "<domain> wants you to sign in"
+  const asText = Buffer.from(raw).toString('utf8')
+  if (asText.includes('wants you to sign in')) return raw
+  // Otherwise try decoding UTF-8 ASCII base64 back to the real SIWS UTF-8 bytes
+  const decoded = Buffer.from(asText.trim(), 'base64')
+  if (decoded.toString('utf8').includes('wants you to sign in')) {
+    return new Uint8Array(decoded)
+  }
+  return raw
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Access-Control-Allow-Origin', '*')
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
@@ -23,10 +53,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (typeof address !== 'string' || typeof token !== 'string') {
       return res.status(400).json({ error: 'Missing address or issued token.' })
     }
-    if (!Array.isArray(signature) || signature.length !== 64) {
+    const sigBytes = decodePossiblyBase64Bytes(signature, 64)
+    if (!sigBytes || sigBytes.length !== 64) {
       return res.status(400).json({ error: 'Malformed signature.' })
     }
-    if (!Array.isArray(signedMessage) || signedMessage.length === 0) {
+    const msgBytes = decodePossiblyBase64Bytes(signedMessage)
+    if (!msgBytes || msgBytes.length === 0) {
       return res.status(400).json({ error: 'Malformed signed message.' })
     }
 
@@ -53,8 +85,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       { ...issued, address },
       {
         account: { address, chains: [], features: [], publicKey },
-        signature: new Uint8Array(signature),
-        signedMessage: new Uint8Array(signedMessage),
+        signature: sigBytes,
+        signedMessage: msgBytes,
       },
     )
     if (!sigValid) {
@@ -64,9 +96,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // 3. Verify Seeker Genesis Token (Token-2022) on Solana Mainnet via official SDK
     const rpc = createSolanaRpc(MAINNET_RPC_URL)
     let mintAddresses: string[]
+    let memberNumber: number | null = null
     try {
       const tokens = await getSeekerGenesisTokens(rpc, toAddress(address))
       mintAddresses = tokens.map((t) => String(t.mint))
+      if (tokens[0]?.memberNumber !== undefined) {
+        memberNumber = Number(tokens[0].memberNumber)
+      }
     } catch {
       return res.status(503).json({
         error: 'Solana Mainnet RPC unavailable for SGT check. Please retry shortly.',
@@ -78,6 +114,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       address,
       mintAddresses,
       mintCount: mintAddresses.length,
+      memberNumber,
     })
   } catch (err) {
     return res.status(500).json({

@@ -346,8 +346,9 @@ function MatchModal({
             ))}
           </View>
 
-          {/* Chart */}
+          {/* Chart (100% CoinGecko OHLC via zero-key backend proxy) */}
           <LiveCandleChart
+            coinId={match.coinId}
             coinSymbol={match.coinSymbol}
             matchStart={match.matchStart}
             matchEnd={match.matchEnd}
@@ -355,6 +356,7 @@ function MatchModal({
             height={CHART_H}
             interval={chartInterval}
             overlaySeries={showOverlay ? scannedSeries : undefined}
+            fallbackCandles={[...match.candles, match.revealCandle]}
           />
 
           {/* Stats — 2 clean label/value rows */}
@@ -842,6 +844,10 @@ export default function ScanScreen() {
 
   // ── Results ──────────────────────────────────────────────────────
   const activeMatch = matches[activeIdx]
+  const upCount = matches.filter((m) => m.answer === 'up').length
+  const avgNextPct = matches.length
+    ? matches.reduce((acc, m) => acc + gainPct(m), 0) / matches.length
+    : 0
 
   return (
     <SafeAreaView style={s.safe}>
@@ -858,7 +864,11 @@ export default function ScanScreen() {
         {coinHint || matches[activeIdx]?.coinSymbol || ''} scan
       </Text>
       <Text style={s.scanTitle}>{matches.length} fractal matches</Text>
-      <Text style={s.scanAttrib}>Historical OHLC powered by CoinGecko</Text>
+      <Text style={s.scanAttrib}>
+        {matches.length > 0
+          ? `${upCount}/${matches.length} moved up · avg ${avgNextPct >= 0 ? '+' : ''}${avgNextPct.toFixed(1)}% · CoinGecko OHLC`
+          : 'Historical OHLC powered by CoinGecko'}
+      </Text>
 
       {/* ── Stacked card deck ─────────────────────────────────────── */}
       <View style={s.deckOuter} {...panResponder.panHandlers}>

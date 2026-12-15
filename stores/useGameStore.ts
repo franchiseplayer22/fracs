@@ -21,6 +21,7 @@ interface GameStore {
   walletAddress: string | null
   sgtVerified: boolean
   sgtMintCount: number
+  sgtMemberNumber: number | null
   potLamports: number
 
   entryTxSignature: string | null
@@ -40,7 +41,7 @@ interface GameStore {
   hasGuessed: boolean
 
   setWallet: (address: string | null) => void
-  setSgtStatus: (verified: boolean, mintCount?: number) => void
+  setSgtStatus: (verified: boolean, mintCount?: number, memberNumber?: number | null) => void
   setPot: (lamports: number) => void
   setEntryTxSignature: (sig: string | null) => void
   setSettlementTxSignature: (sig: string | null) => void
@@ -75,6 +76,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   walletAddress: null,
   sgtVerified: false,
   sgtMintCount: 0,
+  sgtMemberNumber: null,
   potLamports: DEFAULT_STAKE_LAMPORTS,
 
   entryTxSignature: null,
@@ -96,8 +98,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     walletAddress: address,
     sgtVerified: s.walletAddress === address ? s.sgtVerified : false,
     sgtMintCount: s.walletAddress === address ? s.sgtMintCount : 0,
+    sgtMemberNumber: s.walletAddress === address ? s.sgtMemberNumber : null,
   })),
-  setSgtStatus: (verified, mintCount = 0) => set({ sgtVerified: verified, sgtMintCount: mintCount }),
+  setSgtStatus: (verified, mintCount = 0, memberNumber = null) =>
+    set({ sgtVerified: verified, sgtMintCount: mintCount, sgtMemberNumber: memberNumber }),
   setPot: (lamports) => set({ potLamports: lamports }),
   setEntryTxSignature: (sig) => set({ entryTxSignature: sig }),
   setSettlementTxSignature: (sig) => set({ settlementTxSignature: sig }),

@@ -146,6 +146,7 @@ export default function HomeScreen() {
   const setPendingFractalClips = useGameStore((s) => s.setPendingFractalClips)
   const resetGame              = useGameStore((s) => s.resetGame)
   const sgtVerified            = useGameStore((s) => s.sgtVerified)
+  const sgtMemberNumber        = useGameStore((s) => s.sgtMemberNumber)
   const setSgtStatus           = useGameStore((s) => s.setSgtStatus)
 
   const walletAddress = account?.address ?? null
@@ -255,9 +256,14 @@ export default function HomeScreen() {
         playerAddress: account.address,
         signIn,
       })
-      setSgtStatus(res.verified, res.mintCount)
+      setSgtStatus(res.verified, res.mintCount, res.memberNumber ?? null)
       if (res.verified) {
-        Alert.alert('Seeker Verified', `Confirmed ${res.mintCount} Seeker Genesis Token on Solana Mainnet.`)
+        Alert.alert(
+          'Seeker Verified',
+          res.memberNumber
+            ? `Confirmed Seeker Genesis Token #${res.memberNumber} on Solana Mainnet.`
+            : `Confirmed ${res.mintCount} Seeker Genesis Token on Solana Mainnet.`,
+        )
       } else {
         Alert.alert('No SGT Found', 'No Seeker Genesis Token was found in this wallet on Solana Mainnet.')
       }
@@ -393,7 +399,7 @@ export default function HomeScreen() {
                   <Ico name="shield" size={11} color={sgtVerified ? '#C9A227' : account ? '#00FF88' : '#8a8a8a'} />
                   <Text style={[s.rankTxt, { color: sgtVerified ? '#C9A227' : account ? '#00FF88' : '#8a8a8a' }]}>
                     {sgtVerified
-                      ? 'Seeker Verified ✓'
+                      ? (sgtMemberNumber ? `Seeker #${sgtMemberNumber} ✓` : 'Seeker Verified ✓')
                       : account
                         ? (IS_MAINNET ? 'Solana Mainnet' : 'Solana Devnet')
                         : 'MWA · Seed Vault'}
@@ -567,6 +573,7 @@ export default function HomeScreen() {
           walletAddress={walletAddress}
           balanceLamports={balanceLamports}
           sgtVerified={sgtVerified}
+          sgtMemberNumber={sgtMemberNumber}
           verifyingSgt={verifyingSgt}
           onVerifySgt={handleVerifySgt}
           onConnectWallet={() => { ensureConnected() }}

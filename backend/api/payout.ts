@@ -75,7 +75,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(409).json({ error: 'Entry transaction already settled' })
       }
       assertIsSignature(entryTxSignature)
-      const { value: [status] } = await rpc.getSignatureStatuses([entryTxSignature]).send()
+      const { value: [status] } = await rpc
+        .getSignatureStatuses([entryTxSignature], { searchTransactionHistory: true })
+        .send()
       if (!status || status.err) {
         return res.status(400).json({ error: 'Entry transaction not confirmed on-chain' })
       }
@@ -86,7 +88,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .getBalance(signer.address, { commitment: 'confirmed' })
       .send()
 
-    if (treasuryBalance < payoutLamports + 10_000n) {
+    // Keep rent-exempt minimum (~0.00089 SOL) + tx fee in treasury account
+    if (treasuryBalance < payoutLamports + 900_000n) {
       return res.status(503).json({
         ok: false,
         reason: 'treasury_unfunded',

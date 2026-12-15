@@ -1,8 +1,12 @@
 import React, { useRef, useEffect } from 'react'
 import { View, StyleSheet } from 'react-native'
 import { WebView } from 'react-native-webview'
+import type { OHLCCandle } from '../lib/coingecko'
+
+const API_BASE = (process.env.EXPO_PUBLIC_API_BASE_URL ?? 'https://fracs-api.vercel.app').replace(/\/$/, '')
 
 interface Props {
+  coinId?: string
   coinSymbol: string
   matchStart: number
   matchEnd: number
@@ -10,9 +14,25 @@ interface Props {
   height: number
   interval?: string        // e.g. '1d', '4h', '1h', '5m'
   overlaySeries?: number[] // normalized 0-1 series to draw over matched window
+  fallbackCandles?: OHLCCandle[]
 }
 
-function buildHtml(coinSymbol: string, matchStart: number, matchEnd: number) {
+function buildHtml(
+  coinId: string,
+  coinSymbol: string,
+  matchStart: number,
+  matchEnd: number,
+  fallbackCandles: OHLCCandle[],
+) {
+  const safeFallback = JSON.stringify(
+    fallbackCandles.map((c) => ({
+      time: Math.floor(c.timestamp / 1000),
+      open: c.open,
+      high: c.high,
+      low: c.low,
+      close: c.close,
+    })),
+  )
   return `<!DOCTYPE html>
 <html>
 <head>
@@ -33,16 +53,20 @@ function buildHtml(coinSymbol: string, matchStart: number, matchEnd: number) {
 <div id="spin"><div class="dot"></div></div>
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script>
+const API_BASE    = "${API_BASE}";
+const COIN_ID     = "${coinId}";
 const COIN        = "${coinSymbol}";
 const MATCH_START = ${matchStart};
 const MATCH_END   = ${matchEnd};
+const FALLBACK    = ${safeFallback};
 const UP   = '#e4e4e7';
 const DOWN = '#3b82f6';
 const AMBER = 'rgba(251,191,36,0.9)';
 
 let chart, candleSeries, overlaySeries = null, currentCandles = [], currentSeriesData = null;
 
-const GRAN = { '1m':60,'5m':300,'15m':900,'1h':3600,'4h':14400,'1d':86400 };
+// Map UI intervals to CoinGecko /coins/{id}/ohlc days granularity
+const DAYS_BY_IV = { '1m': 1, '5m': 1, '15m': 1, '1h': 7, '4h': 30, '1d': 365 };
 
 function fmt(p){
   if(!isFinite(p)||p<=0) return '—';
@@ -51,36 +75,34 @@ function fmt(p){
   return p.toFixed(4);
 }
 
-async function fetchBinance(iv){
-  const gran = GRAN[iv] || 86400;
-  const pad  = gran * 1000 * 60;
-  const from = MATCH_START - pad;
-  const to   = MATCH_END   + pad;
-  const lim  = Math.min(1000, Math.ceil((to - from) / (gran * 1000)) + 20);
-  const sym  = COIN.toUpperCase() + 'USDT';
-  const url  = \`https://data-api.binance.vision/api/v3/klines?symbol=\${sym}&interval=\${iv}&startTime=\${from}&endTime=\${to}&limit=\${lim}\`;
+async function fetchCoinGeckoOHLC(iv){
+  const days = DAYS_BY_IV[iv] || 365;
+  if (!COIN_ID) return FALLBACK;
+  const qs = new URLSearchParams({
+    path: '/coins/' + encodeURIComponent(COIN_ID) + '/ohlc',
+    vs_currency: 'usd',
+    days: String(days),
+  });
   try {
-    const r = await fetch(url);
+    const r = await fetch(API_BASE + '/api/coingecko?' + qs.toString());
     if(!r.ok) throw 0;
     const raw = await r.json();
     if(!Array.isArray(raw)||raw.length<2) throw 0;
-    return raw.map(row=>({
-      time:  Math.floor(Number(row[0])/1000),
-      open:  parseFloat(row[1]),
-      high:  parseFloat(row[2]),
-      low:   parseFloat(row[3]),
-      close: parseFloat(row[4]),
-    })).filter(c=>isFinite(c.open)&&c.high>=c.low);
+    const byTime = new Map();
+    for (const row of raw) {
+      const time = Math.floor(Number(row[0]) / 1000);
+      const open = parseFloat(row[1]);
+      const high = parseFloat(row[2]);
+      const low  = parseFloat(row[3]);
+      const close = parseFloat(row[4]);
+      if (isFinite(open) && isFinite(close) && high >= low) {
+        byTime.set(time, { time, open, high, low, close });
+      }
+    }
+    const sorted = Array.from(byTime.values()).sort((a, b) => a.time - b.time);
+    return sorted.length >= 2 ? sorted : FALLBACK;
   } catch {
-    try {
-      const r2 = await fetch(\`https://api.exchange.coinbase.com/products/\${COIN.toUpperCase()}-USD/candles?granularity=\${gran}\`);
-      if(!r2.ok) throw 0;
-      const raw2 = await r2.json();
-      return raw2.map(row=>({
-        time:Number(row[0]),low:parseFloat(row[1]),high:parseFloat(row[2]),
-        open:parseFloat(row[3]),close:parseFloat(row[4]),
-      })).filter(c=>isFinite(c.open)&&c.high>=c.low).reverse();
-    } catch { return []; }
+    return FALLBACK;
   }
 }
 
@@ -131,7 +153,7 @@ async function loadInterval(iv){
   document.getElementById('spin').style.display = 'flex';
   if(!chart) initChart();
 
-  const candles = await fetchBinance(iv);
+  const candles = await fetchCoinGeckoOHLC(iv);
   currentCandles = candles;
   document.getElementById('spin').style.display = 'none';
   if(!candles.length) return;
@@ -219,11 +241,11 @@ function setOverlay(seriesData) {
 }
 
 export default function LiveCandleChart({
-  coinSymbol, matchStart, matchEnd, width, height,
-  interval = '1d', overlaySeries,
+  coinId = '', coinSymbol, matchStart, matchEnd, width, height,
+  interval = '1d', overlaySeries, fallbackCandles = [],
 }: Props) {
   const webRef = useRef<any>(null)
-  const html = buildHtml(coinSymbol, matchStart, matchEnd)
+  const html = buildHtml(coinId, coinSymbol, matchStart, matchEnd, fallbackCandles)
   const isFirst = useRef(true)
 
   // Initial load on WebView ready

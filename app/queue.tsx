@@ -689,6 +689,8 @@ export default function QueueScreen() {
           <Text style={s.secondaryBtnTxt}>Cancel</Text>
         </Pressable>
 
+        <Text style={s.cgCredit}>Market data by CoinGecko</Text>
+
       </View>
     </SafeAreaView>
   )
@@ -825,4 +827,11 @@ const s = StyleSheet.create({
     gap: 8,
   },
   secondaryBtnTxt: { color: '#fff', fontSize: 16, fontWeight: '500' },
+  cgCredit: {
+    color: '#444',
+    fontSize: 11,
+    fontWeight: '500',
+    textAlign: 'center',
+    marginTop: 8,
+  },
 })

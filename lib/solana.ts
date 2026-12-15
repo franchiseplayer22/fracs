@@ -508,6 +508,7 @@ export interface SgtVerifyResult {
   verified: boolean
   mintCount: number
   mintAddresses: string[]
+  memberNumber?: number | null
 }
 
 export async function verifySeekerGenesisToken({
@@ -555,6 +556,7 @@ export async function verifySeekerGenesisToken({
     verified?: boolean
     mintCount?: number
     mintAddresses?: string[]
+    memberNumber?: number | null
     error?: string
   }
   if (!verifyRes.ok) {
@@ -565,5 +567,6 @@ export async function verifySeekerGenesisToken({
     verified: Boolean(data.verified),
     mintCount: data.mintCount ?? 0,
     mintAddresses: data.mintAddresses ?? [],
+    memberNumber: data.memberNumber ?? null,
   }
 }
